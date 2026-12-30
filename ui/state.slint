@@ -162,6 +162,7 @@ export global Desk {
     callback action(string,int);
     callback change(string);
     callback locate(int,length);
+    pure callback preview-height(string, length, length, string) -> length;
     pure callback activity-lines([Block],int) -> [Block];
     pure callback workspace-label(string,bool) -> string;
     callback copy(string);

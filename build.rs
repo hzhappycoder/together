@@ -83,6 +83,17 @@ fn check_ui(dir: &Path, translated: &HashSet<String>) {
 }
 
 fn main() {
+    // Compiling nested Slint components can exhaust the Windows build script's main stack.
+    std::thread::Builder::new()
+        .name("compile-ui".into())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(compile_ui)
+        .expect("Could not start the UI compiler")
+        .join()
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+}
+
+fn compile_ui() {
     let path = Path::new("lang/zh/LC_MESSAGES/together.po");
     println!("cargo:rerun-if-changed={}", path.display());
     println!("cargo:rerun-if-changed=ui");

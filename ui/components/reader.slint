@@ -337,14 +337,10 @@ component Detail inherits Rectangle {
         Label {text:"@" + who.name;color:C.link;}
         clicked => {Desk.action("member",who.id);}
     }
-    // Measure wrapped text at the actual reader width, without constructing
-    // every Markdown paragraph, code view and table for collapsed messages.
-    sample := Text {visible:false;font-size:15px;text:"0\n0\n0";}
-    measure := Text {
-        visible:false;width:content.width;font-size:15px;wrap:word-wrap;
-        text:root.prose ? root.record.body : "";
-    }
-    private property <bool> long-message:prose && measure.preferred-height > sample.preferred-height + 1px;
+    private property <length> prose-size:15px;
+    private property <length> preview-height:prose && content.width>0px
+        ? Desk.preview-height(record.body,content.width,prose-size,Desk.ui-font) : 0px;
+    private property <bool> long-message:preview-height>0px;
     // Only rooms have bulk actions. Report transitions after a splitter drag settles.
     Timer {
         interval:1ms;
@@ -363,10 +359,10 @@ component Detail inherits Rectangle {
             reason := Label {x:21px;width:parent.width - 21px;text:root.record.body;font-size:13px;color:C.bad;wrap:word-wrap;}
         }
         if root.preview: Rectangle {
-            height:sample.preferred-height;clip:true;
+            height:root.preview-height;clip:true;
             Text {
                 x:0px;y:0px;width:parent.width;height:parent.height;text:root.record.body;
-                wrap:word-wrap;overflow:elide;color:C.ink;font-size:15px;
+                wrap:word-wrap;overflow:elide;color:C.ink;font-size:root.prose-size;
             }
         }
         if root.record.long-detail: ActivityText {
@@ -374,7 +370,7 @@ component Detail inherits Rectangle {
             viewport-top:root.viewport-top;viewport-height:root.viewport-height;
         }
         if !root.preview && !root.system && !root.record.long-detail && (root.prose || root.record.expanded): BodyText {
-            parts:root.record.blocks;size:root.prose ? 15px : 14px;technical:!root.prose;
+            parts:root.record.blocks;size:root.prose ? root.prose-size : 14px;technical:!root.prose;
             resizing:root.resizing;settled-width:root.settled-width - root.indent;
             shift(delta) => {root.shift(delta);}
             viewport-top:root.viewport-top;viewport-height:root.viewport-height;

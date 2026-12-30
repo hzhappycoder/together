@@ -21,6 +21,7 @@ pub fn bind(ui: &App, c: Rc<RefCell<Controller>>) -> Timer {
     });
     let d = ui.global::<Desk>();
     crate::desktop::selection::bind(ui);
+    super::view::preview::bind(ui);
     let (weak, ctx) = (ui.as_weak(), Rc::downgrade(&c));
     d.on_message_size(move |id, long| {
         if let Some(ui) = weak.upgrade()

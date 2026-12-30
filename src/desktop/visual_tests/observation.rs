@@ -760,6 +760,35 @@ fn activity_wrapping_preserves_graphemes_blank_lines_and_diff_colors() {
 }
 
 #[test]
+fn preview_height_counts_wrapped_lines_with_mixed_fonts_and_display_scaling() {
+    platform::set_platform(Box::new(Headless)).unwrap();
+    let ui = App::new().unwrap();
+    view::preview::bind(&ui);
+    let d = ui.global::<Desk>();
+    for scale_factor in [1., 1.5, 2.] {
+        ui.window()
+            .dispatch_event(platform::WindowEvent::ScaleFactorChanged { scale_factor });
+        for family in ["", "Arial"] {
+            let height =
+                |text: &str, width| d.invoke_preview_height(text.into(), width, 15., family.into());
+            for three in [
+                "First\nSecond\nThird",
+                "收到。\n已记录。\n稍后复核。",
+                "First\n已记录。\nThird",
+            ] {
+                assert_eq!(height(three, 360.), 0.);
+                let collapsed = height(&format!("{three}\nFourth"), 360.);
+                assert!(collapsed > 0.);
+                assert_eq!(height(&format!("{three}\n第四行\nFifth"), 360.), collapsed);
+            }
+            let paragraph = "Review 审阅 ".repeat(5);
+            assert_eq!(height(&paragraph, 500.), 0.);
+            assert!(height(&paragraph, 70.) > 0.);
+        }
+    }
+}
+
+#[test]
 fn teamwork_folds_messages_and_goes_home_without_losing_the_room() {
     use slint::Model;
     use std::cell::RefCell;
@@ -833,22 +862,32 @@ fn teamwork_folds_messages_and_goes_home_without_losing_the_room() {
     // Both explicit line breaks and wrapping must stay left-aligned. A fourth
     // line must not paint over the blue disclosure underneath the first row.
     let image = ui.window().take_snapshot().unwrap();
-    let ink = |top: usize, bottom: usize| {
+    let ink = |bounds: i_slint_core::lengths::LogicalRect, start: f32, end: f32| {
+        let top = (bounds.min_y() + start * bounds.height()).ceil() as usize;
+        let bottom = (bounds.min_y() + end * bounds.height()).floor() as usize;
+        let x = bounds.min_x().ceil() as usize;
         image
             .as_slice()
             .chunks_exact(1440)
             .take(bottom)
             .skip(top)
-            .flat_map(|line| &line[988..1048])
+            .flat_map(|line| &line[x..x + 66])
             .filter(|p| p.r < 145 && p.g < 145 && p.b < 145)
             .count()
     };
-    assert!(ink(193, 211) > 10 && ink(232, 253) > 10);
-    assert_eq!(ink(259, 275), 0);
-    assert!(ink(420, 450) > 10);
+    let first_preview = text_bounds(&ui, &row(first).body)[0];
+    let second_preview = text_bounds(&ui, &row(second).body)[0];
+    let buttons = button_bounds(&ui, together::tr!("Show full message"));
+    assert_eq!(buttons.len(), 2);
+    for preview in [first_preview, second_preview] {
+        assert!(ink(preview, 0., 1. / 3.) > 10);
+        assert!(ink(preview, 2. / 3., 1.) > 10);
+    }
+    assert_eq!(ink(buttons[0], 0., 1.), 0);
     assert_eq!(row(first).body.lines().count(), 4);
     assert!(!row(first).body.contains("后续请按操作手册"));
-    click(&ui, 1007., 269.);
+    let expand = buttons[0].center();
+    click(&ui, expand.x, expand.y);
     frame(&ui, "fold-mixed", 1440, 780);
     assert!(row(first).expanded && !row(second).expanded);
     assert!(d.get_can_expand_all() && d.get_can_collapse_all());
@@ -856,7 +895,8 @@ fn teamwork_folds_messages_and_goes_home_without_losing_the_room() {
     d.set_theme(2);
     frame(&ui, "fold-mixed-narrow", 760, 710);
     assert!(row(wrap).has_detail);
-    click(&ui, 535., 116.);
+    let expand_all = button_bounds(&ui, together::tr!("Expand all"))[0].center();
+    click(&ui, expand_all.x, expand_all.y);
     assert!(row(first).expanded && row(second).expanded && !row(short).expanded);
     assert!(row(wrap).expanded);
     assert!(!d.get_can_expand_all() && d.get_can_collapse_all());
@@ -1020,11 +1060,13 @@ fn member_messages_show_direction_and_fold_independently_of_the_room() {
     assert!(!row(request).body.contains("跟进"));
     assert!(row(request).text.contains("跟进"));
     assert!(!d.get_can_expand_all() && !d.get_can_collapse_all());
-    click(&ui, 975., 350.);
+    let expand = button_bounds(&ui, together::tr!("Show full message"))[0].center();
+    click(&ui, expand.x, expand.y);
     assert!(row(request).expanded && !row(reply).expanded);
     assert_eq!(d.get_view(), TeamView::Member);
     frame(&ui, "member-direct-open", 1440, 850);
-    click(&ui, 975., 443.);
+    let collapse = button_bounds(&ui, together::tr!("Collapse message"))[0].center();
+    click(&ui, collapse.x, collapse.y);
     assert!(!row(request).expanded);
     action("expand", request);
     action("member", 2);
@@ -1035,7 +1077,12 @@ fn member_messages_show_direction_and_fold_independently_of_the_room() {
 
     action("expand", request);
     frame(&ui, "member-direct-closed", 1440, 850);
-    click(&ui, 1010., 253.);
+    let origin = button_bounds(
+        &ui,
+        &together::tr!("Go to original message: {}", row(request).label),
+    )[0]
+    .center();
+    click(&ui, origin.x, origin.y);
     assert_eq!(d.get_view(), TeamView::Chat);
     assert!(row(request).expanded);
     assert_eq!(d.get_jump(), request as i32);
@@ -1056,7 +1103,10 @@ fn member_messages_show_direction_and_fold_independently_of_the_room() {
         "Direct message from 云相册运维专家 to 管家"
     );
     // This single-paragraph reply needs a disclosure only at narrow widths.
-    click(&ui, 549., 576.);
+    let buttons = button_bounds(&ui, together::tr!("Show full message"));
+    assert_eq!(buttons.len(), 2);
+    let expand = buttons[1].center();
+    click(&ui, expand.x, expand.y);
     assert!(row(reply).expanded && !row(request).expanded);
     frame(&ui, "member-direct-open-en", 760, 850);
     action("origin", reply);

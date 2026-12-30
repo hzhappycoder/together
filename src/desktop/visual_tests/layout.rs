@@ -265,18 +265,19 @@ fn workspace_scrolls_with_the_caret_and_previews_the_full_path_while_editing() {
         press(&ui, Key::RightArrow);
     }
     assert!(text_pixels() == tail, "the suffix should be visible again");
-    // Check the preview background above the field before the hover delay elapses.
-    let preview_visible =
-        || ui.window().take_snapshot().unwrap().as_slice()[480 * 1100 + 594].r < 100;
+    // The preview displays the full path in a Text element above the editable input.
+    let preview_visible = || !text_bounds(&ui, path).is_empty();
     assert!(!preview_visible());
     click_button(&ui, 740., 520., PointerEventButton::Right);
     assert!(preview_visible());
     frame(&ui, "workspace-preview", 1100, 740);
     press(&ui, "-2");
     assert_eq!(d.get_directory(), format!("{path}-2").as_str());
-    click(&ui, 920., 520.);
+    assert!(!text_bounds(&ui, &format!("{path}-2")).is_empty());
+    let clear = button_bounds(&ui, "Clear path")[0].center();
+    click(&ui, clear.x, clear.y);
     assert!(d.get_directory().is_empty());
-    assert!(!preview_visible());
+    assert!(text_bounds(&ui, &format!("{path}-2")).is_empty());
 }
 
 #[test]

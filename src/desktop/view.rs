@@ -3,6 +3,7 @@ mod activity;
 mod directory;
 pub(super) mod markdown;
 mod overview;
+pub(super) mod preview;
 mod reading;
 mod records;
 mod search;

@@ -70,6 +70,47 @@ fn hover(ui: &App, x: f32, y: f32) {
 fn click(ui: &App, x: f32, y: f32) {
     click_button(ui, x, y, platform::PointerEventButton::Left);
 }
+
+// Font fallback changes row heights and the positions of subsequent controls.
+fn visible_bounds(
+    ui: &App,
+    matches: impl Fn(&i_slint_core::item_tree::ItemRc) -> bool,
+) -> Vec<i_slint_core::lengths::LogicalRect> {
+    use i_slint_core::window::WindowInner;
+    use std::ops::ControlFlow;
+    let root = WindowInner::from_pub(ui.window()).window_item_rc().unwrap();
+    let mut rects = Vec::new();
+    root.visit_descendants::<()>(|item| {
+        if matches(item) && item.is_visible() {
+            let mut bounds = item.geometry();
+            bounds.origin = item.map_to_window(bounds.origin);
+            rects.push(bounds);
+        }
+        ControlFlow::Continue(())
+    });
+    rects.sort_by(|a, b| a.min_y().total_cmp(&b.min_y()));
+    rects
+}
+
+fn text_bounds(ui: &App, text: &str) -> Vec<i_slint_core::lengths::LogicalRect> {
+    visible_bounds(ui, |item| {
+        item.downcast::<i_slint_core::items::ComplexText>()
+            .is_some_and(|label| label.as_pin_ref().text() == text)
+    })
+}
+
+fn button_bounds(ui: &App, label: &str) -> Vec<i_slint_core::lengths::LogicalRect> {
+    use i_slint_core::{accessibility::AccessibleStringProperty, items::AccessibleRole};
+    visible_bounds(ui, |item| {
+        item.is_accessible()
+            && item.accessible_role() == AccessibleRole::Button
+            && item
+                .accessible_string_property(AccessibleStringProperty::Label)
+                .as_deref()
+                == Some(label)
+    })
+}
+
 fn click_button(ui: &App, x: f32, y: f32, button: platform::PointerEventButton) {
     use slint::platform::WindowEvent;
     let position = slint::LogicalPosition::new(x, y);
