@@ -2,6 +2,7 @@ use super::*;
 
 #[test]
 fn settings_apply_immediately_and_restore_the_saved_layout() {
+    use i_slint_core::items::AccessibleRole::{Button, RadioButton, Switch};
     use std::cell::RefCell;
     use together::domain::Kind;
     platform::set_platform(Box::new(Headless)).unwrap();
@@ -20,21 +21,27 @@ fn settings_apply_immediately_and_restore_the_saved_layout() {
         d.invoke_action("page".into(), 2);
         assert_eq!(d.get_detected_count(), 2);
         frame(&ui, "settings-system-zh", 1440, 900);
-        click(&ui, 842., 190.);
+        let select = |role, label: &str| {
+            let controls = control_bounds(&ui, role, label);
+            assert_eq!(controls.len(), 1, "Expected a single {label} control");
+            let point = controls[0].center();
+            click(&ui, point.x, point.y);
+        };
+        select(RadioButton, together::tr!("Light"));
         assert_eq!(d.get_theme(), 1);
-        click(&ui, 1160., 454.);
+        select(Switch, together::tr!("Reduce motion"));
         assert!(d.get_reduced());
         frame(&ui, "settings-light-zh", 1440, 900);
         d.set_left(300.);
         d.set_right(500.);
-        click(&ui, 1110., 517.);
+        select(Button, together::tr!("Reset column widths"));
         assert_eq!((d.get_left(), d.get_right()), (244., 412.));
-        click(&ui, 1130., 655.);
+        select(Button, together::tr!("Rescan"));
         until(|| !d.get_scanning());
         assert_eq!(d.get_detected_count(), 0);
-        click(&ui, 610., 195.);
+        select(RadioButton, together::tr!("System default"));
         assert_eq!(d.get_theme(), 0);
-        click(&ui, 1085., 195.);
+        select(RadioButton, together::tr!("Dark"));
         assert_eq!(d.get_theme(), 2);
         d.invoke_action("language".into(), 2);
         frame(&ui, "settings-dark-en", 1440, 900);

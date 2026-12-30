@@ -1010,7 +1010,7 @@ fn member_messages_show_direction_and_fold_independently_of_the_room() {
         let report = concat!(
             "巡检报告已完成，所有应用实例在线，定时任务均已按时完成。上传接口在早高峰出现了几次超时，",
             "重试后均已成功。已核对相关上传记录，没有重复保存。建议下午再复查一次接口延迟，",
-            "并持续跟踪下游服务的响应时间。"
+            "并持续跟踪下游服务的响应时间。请同时记录 upload latency 和 retry count 的变化。"
         );
         reply = task
             .handle(
@@ -1086,7 +1086,10 @@ fn member_messages_show_direction_and_fold_independently_of_the_room() {
     assert_eq!(d.get_view(), TeamView::Chat);
     assert!(row(request).expanded);
     assert_eq!(d.get_jump(), request as i32);
-    frame(&ui, "member-direct-origin", 1440, 850);
+    // The same paragraph can fit in three lines with narrower fallback fonts.
+    // Check bulk expansion at the narrow width used for the member view below.
+    frame(&ui, "member-direct-origin", 760, 850);
+    assert!(row(reply).has_detail && d.get_can_expand_all());
     action("expand-all", 0);
     assert!(row(reply).expanded);
     action("back", 0);
@@ -1102,7 +1105,7 @@ fn member_messages_show_direction_and_fold_independently_of_the_room() {
         row(reply).label,
         "Direct message from 云相册运维专家 to 管家"
     );
-    // This single-paragraph reply needs a disclosure only at narrow widths.
+    // The reply wraps without explicit line breaks.
     let buttons = button_bounds(&ui, together::tr!("Show full message"));
     assert_eq!(buttons.len(), 2);
     let expand = buttons[1].center();

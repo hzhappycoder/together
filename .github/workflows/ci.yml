@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      macos_arm64:
+        description: Run the macOS job on Apple silicon
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -14,7 +19,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, ubuntu-24.04, macos-15]
+        os:
+          - windows-2022
+          - ubuntu-24.04
+          # Hosted arm64 jobs can time out in the queue before a runner starts.
+          - ${{ inputs.macos_arm64 && 'macos-15' || 'macos-15-intel' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:

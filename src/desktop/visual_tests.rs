@@ -99,16 +99,24 @@ fn text_bounds(ui: &App, text: &str) -> Vec<i_slint_core::lengths::LogicalRect> 
     })
 }
 
-fn button_bounds(ui: &App, label: &str) -> Vec<i_slint_core::lengths::LogicalRect> {
-    use i_slint_core::{accessibility::AccessibleStringProperty, items::AccessibleRole};
+fn control_bounds(
+    ui: &App,
+    role: i_slint_core::items::AccessibleRole,
+    label: &str,
+) -> Vec<i_slint_core::lengths::LogicalRect> {
+    use i_slint_core::accessibility::AccessibleStringProperty;
     visible_bounds(ui, |item| {
         item.is_accessible()
-            && item.accessible_role() == AccessibleRole::Button
+            && item.accessible_role() == role
             && item
                 .accessible_string_property(AccessibleStringProperty::Label)
                 .as_deref()
                 == Some(label)
     })
+}
+
+fn button_bounds(ui: &App, label: &str) -> Vec<i_slint_core::lengths::LogicalRect> {
+    control_bounds(ui, i_slint_core::items::AccessibleRole::Button, label)
 }
 
 fn click_button(ui: &App, x: f32, y: f32, button: platform::PointerEventButton) {
