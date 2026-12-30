@@ -10,7 +10,9 @@ import time
 args = sys.argv[1:]
 base = Path(__file__).parent
 config = json.loads((base / "check.json").read_text())
-cwd = Path.cwd()
+# Windows can report an 8.3 path for the temp directory. Resolve both
+# sides before distinguishing a capability check from a normal turn.
+cwd = Path.cwd().resolve()
 if cwd.name != "work" or Path.home().resolve() != cwd.parent / "home":
     import runpy
     runpy.run_path(config["adapter"], run_name="__main__")

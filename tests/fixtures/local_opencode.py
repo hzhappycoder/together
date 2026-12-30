@@ -10,7 +10,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-ROOT = Path.cwd()
+ROOT = Path.cwd().resolve()
 if ROOT.name == "work" and Path.home().resolve() == ROOT.parent / "home":
     # Run isolated capability checks as-is, without injecting a test provider.
     loopback.probe("opencode")

@@ -12,7 +12,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-root = Path.cwd()
+root = Path.cwd().resolve()
 if root.name == "work" and Path.home().resolve() == root.parent / "home":
     program = Path(sys.argv[0]).stem
     loopback.probe(program)
