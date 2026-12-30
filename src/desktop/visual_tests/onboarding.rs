@@ -440,16 +440,31 @@ fn language_onboarding_switch_and_restart() {
         d.set_theme(1);
         assert_eq!(d.get_detected_count(), 1);
         frame(&ui, "en-settings", 760, 560);
-        // Each row must show its title between the icon and the control.
-        let image = ui.window().take_snapshot().unwrap();
-        for center in [341, 405, 469] {
-            assert!((center - 10..center + 10).any(|y| {
-                image.as_slice()[y * 760 + 306..y * 760 + 420]
-                    .iter()
-                    .any(|pixel| pixel.r < 120)
-            }));
+        // Each title must fit on its own row, to the left of its control.
+        use i_slint_core::items::AccessibleRole::{Button, Combobox, Switch};
+        let language = control_bounds(&ui, Combobox, "Language")[0];
+        for (label, control) in [
+            ("Language", language),
+            (
+                "Reduce motion",
+                control_bounds(&ui, Switch, "Reduce motion")[0],
+            ),
+            (
+                "Chat layout",
+                control_bounds(&ui, Button, "Reset column widths")[0],
+            ),
+        ] {
+            let title = text_bounds(&ui, label)[0];
+            let size = text_size(&ui, label);
+            assert!(
+                size.width > 0. && title.width() >= size.width,
+                "{label}: {title:?}"
+            );
+            assert!(title.min_x() > d.get_left() && title.max_x() <= control.min_x());
+            assert!(title.min_y() >= 0. && title.max_y() <= 560.);
+            assert!((title.center().y - control.center().y).abs() <= 1.);
         }
-        click(&ui, 617., 341.);
+        click(&ui, language.center().x, language.center().y);
         frame(&ui, "settings-languages-en", 760, 560);
         click(&ui, 617., 382.);
         assert_eq!(d.get_language_label(), "语言");

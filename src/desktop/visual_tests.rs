@@ -99,6 +99,20 @@ fn text_bounds(ui: &App, text: &str) -> Vec<i_slint_core::lengths::LogicalRect> 
     })
 }
 
+// Ask the renderer for the natural size in the window's default font. The
+// reference text already contains the expected line breaks.
+fn text_size(ui: &App, text: &str) -> i_slint_core::lengths::LogicalSize {
+    use i_slint_core::{items::TextWrap, window::WindowInner};
+    let window = WindowInner::from_pub(ui.window());
+    let sample = std::pin::pin!((slint::SharedString::from(text), slint::Brush::default()));
+    window.window_adapter().renderer().text_size(
+        sample.as_ref(),
+        &window.window_item_rc().unwrap(),
+        None,
+        TextWrap::NoWrap,
+    )
+}
+
 fn control_bounds(
     ui: &App,
     role: i_slint_core::items::AccessibleRole,

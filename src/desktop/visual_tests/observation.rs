@@ -801,6 +801,7 @@ fn teamwork_folds_messages_and_goes_home_without_losing_the_room() {
     profile.layout.right = 520.;
     let mut task = Task::new(1, "生产巡检");
     let (first, second, short, wrap);
+    let report = "已核实业务入口，检查结果与报告一致。";
     {
         let store = Store::open(temp.path()).unwrap();
         store
@@ -831,10 +832,7 @@ fn teamwork_folds_messages_and_goes_home_without_losing_the_room() {
             .into(),
             None,
         );
-        second = send(
-            "已核实业务入口，检查结果与报告一致。".repeat(15),
-            Some(first),
-        );
+        second = send(report.repeat(15), Some(first));
         short = send("收到。\n已记录。\n稍后复核。".into(), None);
         wrap = send("核实巡检报告".repeat(10), None);
         task.finish(agents, host, Ok("已完成。".into()));
@@ -859,31 +857,44 @@ fn teamwork_folds_messages_and_goes_home_without_losing_the_room() {
     assert!(d.get_can_expand_all() && !d.get_can_collapse_all());
     assert!(!row(first).expanded && !row(second).expanded);
     assert!(!row(wrap).has_detail);
-    // Both explicit line breaks and wrapping must stay left-aligned. A fourth
-    // line must not paint over the blue disclosure underneath the first row.
-    let image = ui.window().take_snapshot().unwrap();
-    let ink = |bounds: i_slint_core::lengths::LogicalRect, start: f32, end: f32| {
-        let top = (bounds.min_y() + start * bounds.height()).ceil() as usize;
-        let bottom = (bounds.min_y() + end * bounds.height()).floor() as usize;
-        let x = bounds.min_x().ceil() as usize;
-        image
-            .as_slice()
-            .chunks_exact(1440)
-            .take(bottom)
-            .skip(top)
-            .flat_map(|line| &line[x..x + 66])
-            .filter(|p| p.r < 145 && p.g < 145 && p.b < 145)
-            .count()
-    };
-    let first_preview = text_bounds(&ui, &row(first).body)[0];
-    let second_preview = text_bounds(&ui, &row(second).body)[0];
+    // Compare the actual previews with three lines measured independently by
+    // the renderer, including an explicit break and a single wrapped paragraph.
+    use i_slint_core::items::{ComplexText, TextHorizontalAlignment, TextOverflow, TextWrap};
     let buttons = button_bounds(&ui, together::tr!("Show full message"));
     assert_eq!(buttons.len(), 2);
-    for preview in [first_preview, second_preview] {
-        assert!(ink(preview, 0., 1. / 3.) > 10);
-        assert!(ink(preview, 2. / 3., 1.) > 10);
+    let three_lines = row(first)
+        .body
+        .lines()
+        .take(3)
+        .collect::<Vec<_>>()
+        .join("\n");
+    for (id, sample, button) in [
+        (first, three_lines, buttons[0]),
+        (second, [report; 3].join("\n"), buttons[1]),
+    ] {
+        let body = row(id).body;
+        let preview = visible_bounds(&ui, |item| {
+            item.downcast::<ComplexText>().is_some_and(|text| {
+                let text = text.as_pin_ref();
+                text.text() == body
+                    && matches!(
+                        text.horizontal_alignment(),
+                        TextHorizontalAlignment::Start | TextHorizontalAlignment::Left
+                    )
+                    && text.wrap() == TextWrap::WordWrap
+                    && text.overflow() == TextOverflow::Elide
+            })
+        });
+        assert_eq!(preview.len(), 1);
+        let rect = preview[0];
+        let expected = text_size(&ui, &sample);
+        assert!(
+            expected.height > 0. && (rect.height() - expected.height).abs() <= 1.,
+            "{rect:?} vs {expected:?}"
+        );
+        assert!(rect.width() >= expected.width && rect.max_y() <= button.min_y());
+        assert!((rect.min_x() - button.min_x()).abs() <= 1.);
     }
-    assert_eq!(ink(buttons[0], 0., 1.), 0);
     assert_eq!(row(first).body.lines().count(), 4);
     assert!(!row(first).body.contains("后续请按操作手册"));
     let expand = buttons[0].center();
