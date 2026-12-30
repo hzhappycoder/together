@@ -1,0 +1,65 @@
+import {C,Desk,Record} from "../state.slint";
+import {Hit,Label,Icon,Spinner} from "controls.slint";
+
+// The summary and each original action are separate disclosures.
+export component WorkGroup inherits Rectangle {
+    in property <Record> record;
+    private property <length> indent:record.run-info ? 0px : 40px;
+    height:action.height + (record.group-open ? 3px : 10px);
+    action := Hit {
+        x:root.indent;y:0px;width:parent.width - self.x;
+        height:max(28px,caption.preferred-height + 7px);
+        hint:root.record.group-open ? @tr("Collapse {}",root.record.group-label) : @tr("Expand {}",root.record.group-label);
+        clicked => {Desk.action("group",root.record.id);}
+        Icon {
+            x:1px;size:16px;
+            source:root.record.run-info ? @image-url("../icons/chip.svg") : @image-url("../icons/tools.svg");
+            colorize:action.over ? C.link : C.muted;
+        }
+        caption := Text {
+            x:23px;width:parent.width - 46px;height:parent.height;
+            text:root.record.group-label;color:action.over ? C.link : C.secondary;
+            font-size:13px;vertical-alignment:center;wrap:word-wrap;
+        }
+        Icon {
+            x:caption.x + min(caption.width,caption.preferred-width) + 5px;size:14px;
+            colorize:action.over ? C.link : C.muted;
+            source:root.record.group-open ? @image-url("../icons/down.svg") : @image-url("../icons/next.svg");
+        }
+    }
+}
+
+export component WorkHeading inherits Hit {
+    in property <Record> record;
+    height:30px;
+    private property <color> ink:record.bad ? C.bad : record.permission || record.running || self.over ? C.link : C.secondary;
+    enabled:record.has-detail;
+    hint:record.label;
+    clicked => {Desk.action("expand",root.record.id);}
+    if record.running:Spinner {x:0px;size:14px;colorize:C.link;}
+    if !record.running && (record.bad || record.permission || record.success):Icon {
+        x:0px;size:15px;
+        colorize:root.record.bad ? C.bad : root.record.permission ? C.link : C.ok;
+        source:root.record.bad || root.record.permission ? @image-url("../icons/issue.svg") : @image-url("../icons/check.svg");
+    }
+    title := Label {
+        x:root.record.running || root.record.bad || root.record.success || root.record.permission ? 21px : 0px;
+        width:max(0px,state.x - self.x - 5px);text:root.record.label;
+        color:root.ink;font-size:root.record.grouped ? 13px : 14px;
+    }
+    state := Label {
+        x:time.x - self.width - 4px;width:min(self.preferred-width,80px);
+        text:root.record.success ? "" : root.record.status;
+        font-size:12px;color:root.ink;horizontal-alignment:right;
+    }
+    time := Label {
+        x:parent.width - self.width - (root.record.has-detail ? 19px : 0px);
+        width:root.record.grouped || root.record.bad ? 44px : 0px;
+        font-size:12px;color:C.muted;horizontal-alignment:right;
+        text:self.width>0px ? root.record.time : "";
+    }
+    if record.has-detail:Icon {
+        x:parent.width - 15px;size:14px;colorize:root.over ? C.link : C.muted;
+        source:root.record.expanded ? @image-url("../icons/down.svg") : @image-url("../icons/next.svg");
+    }
+}

@@ -1,0 +1,35 @@
+import { ComboBox } from "std-widgets.slint";
+import { Desk, C } from "../state.slint";
+import { Icon, Label } from "controls.slint";
+import { PickerFace } from "picker.slint";
+
+export component LanguagePicker inherits Rectangle {
+    in property <bool> welcome;
+    out property <bool> focused:combo.has-focus;
+    private property <int> saved:Desk.language;
+    width:186px;height:36px;
+    forward-focus:combo;
+    if !root.welcome:PickerFace {
+        height:parent.height;value:Desk.language-options[Desk.language];
+        focused:root.focused;enabled:!Desk.starting;
+    }
+    if root.welcome:Rectangle {
+        border-radius:9px;border-width:root.focused ? 1px : 0px;border-color:C.link;
+        Icon {x:12px;size:17px;source:@image-url("../icons/globe.svg");}
+        Label {x:37px;width:parent.width - 68px;text:@tr("English");font-size:14px;color:C.secondary;}
+        Icon {x:parent.width - 28px;size:16px;source:@image-url("../icons/down.svg");}
+    }
+    // Let the standard combo handle scrolling, keyboard navigation and accessibility.
+    changed saved => {combo.current-index=root.saved;}
+    combo := ComboBox {
+        width:100%;height:100%;opacity:0;
+        enabled:!Desk.starting;model:Desk.language-options;
+        accessible-label:root.welcome ? @tr("Language · {}", @tr("English")) : Desk.language-label;
+        current-index:root.saved;
+        selected => {
+            Desk.action("language",self.current-index);
+            // The controller commits the selection only if saving succeeded.
+            self.current-index=Desk.language;
+        }
+    }
+}

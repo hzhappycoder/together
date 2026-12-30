@@ -1,0 +1,102 @@
+import { ScrollView } from "std-widgets.slint";
+import { Desk,C,HistoryItem } from "../state.slint";
+import { Action,Hit,Icon,Label,Spinner } from "../components/controls.slint";
+import { ChatMenu } from "chat-menu.slint";
+
+component NavAction inherits Action {
+    x:12px;height:40px;leading:true;icon-size:20px;
+}
+export component Navigation inherits Rectangle {
+    callback search(restore-focus:bool);
+    background:C.nav;
+    Icon {x:25px;y:20px;size:27px;source:@image-url("../icons/logo.svg");colorize:C.ink;}
+    Label {x:59px;y:0px;width:parent.width - 102px;height:68px;text:"Together";font-size:20px;font-weight:650;}
+    Action {x:parent.width - 49px;y:16px;width:34px;height:36px;icon:@image-url("../icons/left.svg");hint:@tr("Hide sidebar");ink:C.secondary;clicked => {Desk.no-left=true;}}
+    NavAction {width:parent.width - 24px;y:66px;label:@tr("New chat");icon:@image-url("../icons/new.svg");clicked => {Desk.action("new",0);}}
+    NavAction {
+        width:parent.width - 24px;y:110px;label:@tr("Search");icon:@image-url("../icons/search.svg");
+        private property <int> request:Desk.focus-search;
+        changed request => {self.focus();}
+        clicked(from-pointer) => {root.search(!from-pointer);}
+    }
+    NavAction {width:parent.width - 24px;y:154px;label:@tr("Agents");icon:@image-url("../icons/agents.svg");normal:Desk.page==1 ? C.selected : transparent;clicked => {Desk.action("page",1);}}
+    Label {
+        x:25px;y:209px;width:parent.width - 40px;height:31px;color:C.muted;font-size:13px;font-weight:600;
+        text:@tr("Recent chats");
+    }
+    if Desk.history.length==0:Label {
+        x:26px;y:245px;width:parent.width - 44px;height:39px;font-size:14px;color:C.muted;
+        text:@tr("No chats yet");
+    }
+    // Keep the target independent of the row index when a new reply reorders the list.
+    private property <HistoryItem> target;
+    private property <bool> menu-open;
+    private property <length> menu-x;
+    private property <length> menu-y;
+    private property <length> menu-height:129px;
+    menu := PopupWindow {
+        x:root.menu-x;y:root.menu-y;width:168px;height:root.menu-height;
+        close-policy:close-on-click-outside;
+        ChatMenu {
+            pinned:root.target.pinned;
+            chosen(action) => {
+                root.menu-open=false;
+                menu.close();
+                Desk.action(action,root.target.id);
+                if action=="pin-chat" {list.viewport-y=0px;}
+            }
+        }
+    }
+    list := ScrollView {
+        y:245px;height:parent.height - self.y - 68px;
+        viewport-width:self.visible-width;viewport-height:max(self.visible-height,Desk.history.length * 43px);
+        changed viewport-height => {self.viewport-y=clamp(self.viewport-y,self.visible-height - self.viewport-height,0px);}
+        for item[i] in Desk.history: Hit {
+            x:12px;y:i * 43px;width:list.visible-width - 24px;height:39px;
+            hint:item.pinned ? @tr("Pinned: {}",item.title) : item.title;
+            has-menu:true;
+            accessible-description:@tr("Right-click or press Shift+F10 for chat actions.");
+            accessible-action-expand => {self.context-requested(14px,self.height - 4px);}
+            context-requested(mx,my) => {
+                // Map the click out of the scrolled row before focus can move the viewport.
+                root.menu-x=self.absolute-position.x - root.absolute-position.x + mx;
+                root.menu-y=self.absolute-position.y - root.absolute-position.y + my;
+                if root.menu-y + root.menu-height > root.height - 4px {
+                    root.menu-y -= root.menu-height;
+                }
+                // PopupWindow returns focus to this row on Escape or an outside click.
+                self.focus();
+                root.target=item;
+                root.menu-open=true;
+                menu.show();
+            }
+            private property <int> requested:Desk.focus-chat;
+            changed requested => {if self.requested==item.id {self.focus();}}
+            changed focused => {
+                if self.focused {
+                    root.menu-open=false;
+                    list.viewport-y=clamp(list.viewport-y,-self.y,list.visible-height - self.y - self.height);
+                }
+            }
+            normal:Desk.page==0 && Desk.task==item.id ? C.selected
+                : root.menu-open && root.target.id==item.id ? C.hover : transparent;
+            clicked => {Desk.action("select",item.id);}
+            if item.pinned:Icon {x:12px;size:15px;source:@image-url("../icons/pin.svg");colorize:C.secondary;}
+            title := Label {x:item.pinned ? 34px : 14px;
+                width:parent.width - self.x - (item.pending-approval ? 70px : item.busy || item.bad ? 30px : 12px) - (item.unread ? 13px : 0px);text:item.title;
+                font-weight:Desk.task==item.id && Desk.page==0 ? 600 : 400;
+                color:Desk.task==item.id ? C.ink : C.secondary;}
+            if self.over && !root.menu-open && title.preferred-width>title.width:Rectangle {
+                x:0px;y:parent.height - 1px;z:2;
+                width:parent.width;height:full.preferred-height + 14px;background:C.ink;border-radius:7px;
+                full := Text {width:parent.width - 20px;text:item.title;font-size:13px;color:C.bg;wrap:word-wrap;}
+            }
+            if item.pending-approval:Label {x:parent.width - 66px;width:60px;horizontal-alignment:right;text:@tr("Pending");font-size:13px;font-weight:600;color:C.link;}
+            if item.busy && !item.pending-approval:Spinner {x:parent.width - 25px;size:14px;colorize:C.ok;}
+            if item.bad && !item.busy:Label {x:parent.width - 22px;width:14px;text:"!";font-weight:600;color:C.bad;}
+            if item.unread:Rectangle {x:parent.width - (item.pending-approval ? 77px : item.busy || item.bad ? 37px : 22px);width:7px;height:7px;border-radius:4px;background:C.link;}
+        }
+    }
+    Rectangle {y:parent.height - 67px;width:parent.width - 40px;height:1px;background:C.line;}
+    NavAction {width:parent.width - 24px;y:parent.height - 54px;label:@tr("Settings");icon:@image-url("../icons/settings.svg");normal:Desk.page==2 ? C.selected : transparent;clicked => {Desk.action("page",2);}}
+}

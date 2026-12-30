@@ -1,0 +1,176 @@
+import {ScrollView} from "std-widgets.slint";
+import {Desk,C,TeamView,Person} from "../state.slint";
+import {Label,Hit,Icon,Action,Avatar,Spinner} from "../components/controls.slint";
+import {ChatList,MemberList} from "team-lists.slint";
+import {TimelineFilters} from "timeline-filters.slint";
+import {Reader} from "../components/reader.slint";
+
+component RefreshTeam inherits Action {
+    width:34px;height:34px;
+    hint:@tr("Refresh teamwork");
+    private property <bool> feedback;
+    private property <angle> rotation:feedback && !Desk.reduced ? 360deg : 0deg;
+    animate rotation {duration:root.feedback ? 500ms : 0ms;easing:ease-in-out;}
+    Icon {
+        size:18px;source:@image-url("../icons/refresh.svg");
+        transform-rotation:root.rotation;colorize:root.feedback ? C.link : C.secondary;
+    }
+    clicked => {
+        Desk.action("refresh-team",0);
+        root.feedback=true;
+    }
+    Timer {running:root.feedback;interval:520ms;triggered => {root.feedback=false;}}
+}
+
+component Tab inherits Hit {
+    in property <string> label;
+    in property <int> index;
+    in property <bool> active;
+    in property <bool> count;
+    hint:root.label;
+    hover:transparent;
+    clicked => {Desk.action("team-tab",root.index);}
+    caption := Label {
+        width:min(parent.width,self.preferred-width);font-size:14px;
+        horizontal-alignment:center;font-weight:root.active ? 600 : 400;
+        color:root.active || root.over ? C.link : C.secondary;
+        text:root.count ? @tr("{}  {}",root.label,Desk.people.length) : root.label;
+    }
+    if active:Rectangle {height:2px;width:caption.width;y:parent.height - 2px;background:C.link;border-radius:1px;}
+}
+
+component DetailsHeader inherits Rectangle {
+    private property <bool> chat:Desk.view==TeamView.chat;
+    private property <bool> bulk:chat && (Desk.can-expand-all || Desk.can-collapse-all);
+    private property <bool> stacked:bulk && Desk.subtitle!="" && self.width<390px;
+    private property <length> leading:chat ? 53px : 93px;
+    height:stacked ? 92px : Desk.subtitle!="" || bulk ? 68px : 52px;
+    if !chat:Avatar {x:51px;size:32px;person:Desk.watching;subdued:true;}
+    Label {
+        x:root.leading;y:Desk.subtitle!="" || root.bulk ? 10px : 13px;height:27px;
+        width:parent.width - self.x - (root.chat ? 55px : 18px);
+        text:Desk.heading;font-size:16px;font-weight:600;
+    }
+    subtitle := Label {
+        x:root.leading;y:36px;height:23px;
+        width:min(self.preferred-width,parent.width - self.x - (root.chat ? 55px : 16px));
+        text:Desk.subtitle;font-size:13px;color:Desk.watching.bad ? C.bad : C.secondary;
+    }
+    if bulk:HorizontalLayout {
+        x:root.stacked || Desk.subtitle=="" ? root.leading - 6px : subtitle.x + subtitle.width + 5px;
+        y:root.stacked ? 60px : 36px;height:24px;width:parent.width - self.x - 8px;alignment:start;
+        if Desk.can-expand-all:Action {height:24px;size:12px;ink:C.link;label:@tr("Expand all");width:self.preferred-width - 12px;clicked => {Desk.action("expand-all",0);}}
+        if Desk.can-collapse-all:Action {height:24px;size:12px;ink:C.link;label:@tr("Collapse all");width:self.preferred-width - 12px;clicked => {Desk.action("collapse-all",0);}}
+    }
+    if chat:Action {
+        x:parent.width - 49px;y:11px;width:34px;height:34px;
+        icon:@image-url("../icons/agents.svg");hint:@tr("Participants");clicked => {Desk.action("roster",0);}
+    }
+    Action {
+        tooltip-left:true;x:11px;y:11px;width:34px;height:34px;
+        icon:@image-url("../icons/arrow-left.svg");hint:Desk.back-label;clicked => {Desk.action("back",0);}
+    }
+}
+
+component LiveMember inherits Hit {
+    in property <Person> person;
+    height:36px;
+    hint:@tr("{} · {}",person.name,phase.text);
+    clicked => {Desk.action("member",root.person.id);}
+    Spinner {x:7px;size:16px;colorize:C.ok;}
+    name := Label {
+        x:40px;width:min(self.preferred-width,max(56px,stamp.x - self.x - phase.preferred-width - 16px));
+        text:root.person.name;font-size:14px;font-weight:600;color:root.over ? C.link : C.ink;
+    }
+    phase := Label {
+        x:name.x + name.width + 9px;width:max(0px,stamp.x - self.x - 5px);
+        text:root.person.executing ? @tr("Executing") : root.person.state;color:C.ok;font-size:13px;
+    }
+    stamp := Label {
+        width:parent.width<365px ? 0px : min(self.preferred-width,128px);x:parent.width - self.width;
+        text:root.person.updated;font-size:12px;color:C.muted;horizontal-alignment:right;
+    }
+}
+
+export component Observe inherits Rectangle {
+    clip:true;
+    private property <bool> progress:Desk.view==TeamView.progress;
+    private property <bool> detail:Desk.view==TeamView.chat || Desk.view==TeamView.member;
+    private property <bool> filtered:progress && (Desk.team-mode!=0 || Desk.selected-count>0);
+    private property <bool> choosing;
+    private property <int> task:Desk.task;
+    changed task => {root.choosing=false;}
+    changed progress => {root.choosing=false;}
+    private property <length> start:68px + (detail ? header.height : 0px) + (filtered ? 36px : 0px);
+    if Desk.view==TeamView.chats:ChatList {y:68px;height:parent.height - self.y;}
+    if Desk.view==TeamView.members:MemberList {y:68px;height:parent.height - self.y;}
+    if root.progress || root.detail:Reader {
+        y:root.start;height:parent.height - self.y;
+        side:true;rows:Desk.events;pos <=> Desk.side-pos;follow <=> Desk.side-follow;target:Desk.jump;
+        for index in Desk.live-indices:LiveMember {person:Desk.active[index];}
+    }
+    Timer {running:root.progress && Desk.live-indices.length>0;interval:1s;triggered => {Desk.change("activity-times");}}
+    if (root.progress || root.detail) && Desk.events.length==0 && Desk.live-indices.length==0:Label {
+        y:root.start;height:parent.height - self.y;width:parent.width - 40px;wrap:word-wrap;
+        text:root.progress && Desk.team-mode==3 ? @tr("No failed actions")
+            : root.filtered ? @tr("No matching records") : @tr("No messages yet");
+        font-size:14px;color:C.muted;horizontal-alignment:center;
+    }
+    if root.filtered:Rectangle {
+        y:68px;height:36px;
+        private property <string> mode:Desk.team-mode==1 ? @tr("Messages") : Desk.team-mode==3 ? @tr("Failed actions") : @tr("Work");
+        private property <string> people:@tr("{} selected",Desk.selected-count);
+        Action {
+            x:14px;width:min(self.preferred-width,parent.width - 28px);height:30px;
+            icon:@image-url("../icons/close.svg");icon-size:13px;ink:C.link;size:13px;
+            label:Desk.team-mode==0 ? parent.people : Desk.selected-count==0 ? parent.mode : @tr("{} · {}",parent.mode,parent.people);
+            hint:@tr("Clear filters");clicked => {Desk.action("clear-filters",0);}
+        }
+    }
+    header := DetailsHeader {y:68px;visible:root.detail;}
+    Rectangle {y:67px;height:1px;background:C.line;}
+    private property <bool> compact:self.width<390px;
+    private property <length> slot:compact ? 31px : 36px;
+    private property <length> end:self.width - (compact ? 9px : 15px);
+    private property <length> tools:end - (Desk.task==0 ? 0 : progress ? 3 : 2)*slot;
+    tabs := Rectangle {
+        x:root.compact ? 6px : 10px;y:0px;height:68px;width:min(246px,root.end - 3 * root.slot - self.x - 4px);
+        Tab {x:0px;width:parent.width*0.35;index:0;label:@tr("Progress");active:root.progress;}
+        Tab {x:parent.width*0.35;width:parent.width*0.27;index:1;label:@tr("Chats");active:Desk.view==TeamView.chats || Desk.view==TeamView.chat;}
+        Tab {x:parent.width*0.62;width:parent.width*0.38;index:2;label:@tr("Members");count:!root.compact && Desk.task>0;active:Desk.view==TeamView.members || Desk.view==TeamView.member;}
+    }
+    if Desk.task>0:RefreshTeam {x:root.tools;y:17px;width:root.slot;}
+    if Desk.task>0:Action {
+        x:root.tools + root.slot;y:17px;width:root.slot;height:34px;
+        icon:@image-url("../icons/search.svg");icon-size:18px;
+        hint:@tr("Find records");clicked => {Desk.action("team-search",0);}
+    }
+    filter := Action {
+        visible:root.progress && Desk.task>0;
+        x:root.end - root.slot;y:17px;width:root.slot;height:34px;
+        icon:@image-url("../icons/settings.svg");icon-size:18px;
+        ink:root.filtered || root.choosing ? C.link : C.secondary;
+        hint:@tr("Filter progress");clicked => {root.choosing=!root.choosing;}
+    }
+    if root.choosing && root.progress:TimelineFilters {
+        dismiss => {root.choosing=false;filter.focus();}
+    }
+    if Desk.roster.length>0:Rectangle {
+        TouchArea {clicked => {Desk.action("close-roster",0);}}
+        Rectangle {
+            x:14px;y:115px;width:parent.width - 28px;height:min(Desk.roster.length * 64px + 16px,parent.height - 135px);
+            background:C.bg;border-color:C.line;border-width:1px;border-radius:14px;drop-shadow-color:#0002;drop-shadow-blur:18px;drop-shadow-offset-y:4px;
+            roster := ScrollView {
+                width:parent.width - 14px;height:parent.height - 16px;
+                viewport-width:self.visible-width;viewport-height:max(self.visible-height,Desk.roster.length * 64px);
+                for person[i] in Desk.roster: Hit {
+                    width:roster.visible-width;y:i * 64px;height:64px;hint:person.name;
+                    Avatar {x:10px;size:35px;person:person;subdued:true;}
+                    Label {x:58px;y:7px;height:24px;width:parent.width - 68px;font-weight:600;text:person.name;}
+                    Label {x:58px;y:32px;height:22px;width:parent.width - 68px;font-size:13px;color:person.bad ? C.bad : C.secondary;text:person.state;}
+                    clicked => {Desk.action("member",person.id);}
+                }
+            }
+        }
+    }
+}

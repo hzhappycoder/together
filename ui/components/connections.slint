@@ -1,0 +1,62 @@
+import { Desk, C } from "../state.slint";
+import { Label, Hit, Action } from "controls.slint";
+
+export component ConnectionPicker inherits Rectangle {
+    background:#10182648;
+    private property <bool> valid:Desk.route-choice>=0 && Desk.route-options[Desk.route-choice].found;
+    private property <length> step:73px;
+    TouchArea {clicked => {Desk.route-open=false;}}
+    FocusScope {
+        init => { self.focus(); }
+        capture-key-pressed(event) => {
+            if event.text==Key.Escape {Desk.route-open=false;return accept;}
+            reject
+        }
+        Rectangle {
+            width:min(566px,parent.width - 60px);
+            height:224px + root.step*Desk.route-options.length;
+            background:C.bg;border-radius:18px;border-width:1px;border-color:C.line;
+            drop-shadow-color:#111a2d26;drop-shadow-blur:30px;drop-shadow-offset-y:10px;
+            TouchArea {}
+            Label {x:26px;y:17px;width:parent.width - self.x - 59px;height:35px;font-size:20px;font-weight:600;
+                text:@tr("{} · Connection method", Desk.route-product);}
+            Action {x:parent.width - 56px;y:17px;width:36px;height:36px;icon:@image-url("../icons/close.svg");
+                hint:@tr("Close connection settings");clicked => {Desk.route-open=false;}}
+            Label {x:26px;y:51px;width:parent.width - 52px;height:43px;wrap:word-wrap;font-size:14px;color:C.secondary;
+                text:@tr("Automatic selection tries the available connections before sending your first message.");}
+            for option[i] in Desk.route-options: Rectangle {
+                x:24px;y:103px + i*root.step;width:parent.width - 48px;height:root.step - 7px;
+                Hit {
+                    private property <bool> chosen:Desk.route-choice==i;
+                    enabled:option.found;
+                    hint:option.title + " · " + option.detail;
+                    normal:chosen ? C.hover : C.bg;
+                    border-width:1px;border-color:chosen ? C.ink : C.line;
+                    border-radius:12px; outlined:false;
+                    clicked => {Desk.route-choice=i;}
+                    Rectangle {
+                        x:17px;width:18px;height:18px;border-radius:9px;border-width:1.4px;
+                        border-color:parent.chosen ? C.ink : C.muted;
+                        if parent.chosen:Rectangle {width:10px;height:10px;border-radius:5px;background:C.ink;}
+                    }
+                    Label {x:50px;y:9px;width:parent.width - 64px;height:25px;font-weight:600;
+                        color:option.found ? C.ink : C.muted;text:option.title;}
+                    Label {x:50px;y:34px;width:parent.width - 64px;height:22px;font-size:13px;
+                        color:option.found ? C.secondary : C.muted;text:option.detail;}
+                }
+            }
+            Label {
+                private property <bool> has-model:Desk.model!="" || Desk.level>0;
+                x:26px;y:parent.height - 115px;width:parent.width - 52px;height:48px;wrap:word-wrap;font-size:13px;color:C.secondary;
+                text:self.has-model && Desk.route-options[Desk.route-choice].changes-program ? @tr("Switching programs resets the model and reasoning effort for new sessions.") :
+                    Desk.route-options[Desk.route-choice].limited ? @tr("This adapter can chat but cannot contact teammates on its own.") :
+                    self.has-model && Desk.route-choice==0 ? @tr("Choose a model to keep using its connection. Switch back to the default model to allow automatic selection.") :
+                    @tr("This changes new sessions only. Existing sessions keep their original connection.");
+            }
+            Action {x:parent.width - 226px;y:parent.height - 60px;width:90px;height:39px;
+                label:@tr("Cancel");clicked => {Desk.route-open=false;}}
+            Action {x:parent.width - 120px;y:parent.height - 60px;width:96px;height:39px;primary:true;
+                label:@tr("Apply");enabled:root.valid;clicked => {Desk.action("apply-route",Desk.route-choice);}}
+        }
+    }
+}

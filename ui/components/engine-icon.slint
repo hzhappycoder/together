@@ -1,0 +1,103 @@
+import { C, EngineBrand } from "../state.slint";
+import { Label } from "controls.slint";
+
+struct Mark { source:image, mono:bool }
+
+export component EngineIcon inherits Rectangle {
+    in property <EngineBrand> brand;
+    in property <length> size:24px;
+    width:size;height:size;
+    private property <image> blank;
+    private property <Mark> mark:lookup(brand.key);
+    // The key is the product’s primary command, independent of locale and installed adapter.
+    pure function lookup(key:string) -> Mark {
+        if key=="codex" { return {source:@image-url("../icons/engines/codex.png"), mono:false}; }
+        if key=="gemini" { return {source:@image-url("../icons/engines/gemini.png"), mono:false}; }
+        if key=="opencode" { return {source:C.dark ? @image-url("../icons/engines/opencode-dark.svg") : @image-url("../icons/engines/opencode.svg"), mono:false}; }
+        if key=="claude" { return {source:@image-url("../icons/engines/claude.svg"), mono:false}; }
+        if key=="cursor-agent" { return {source:@image-url("../icons/engines/cursor.svg"), mono:false}; }
+        if key=="copilot" { return {source:@image-url("../icons/engines/copilot.svg"), mono:true}; }
+        if key=="agy" { return {source:@image-url("../icons/engines/antigravity.png"), mono:false}; }
+        if key=="grok" { return {source:@image-url("../icons/engines/grok.svg"), mono:true}; }
+        if key=="kimi" { return {source:@image-url("../icons/engines/kimi.png"), mono:false}; }
+        if key=="qwen" { return {source:@image-url("../icons/engines/qwen.png"), mono:false}; }
+        if key=="qodercli" || key=="qoderclicn" { return {source:@image-url("../icons/engines/qoder.png"), mono:false}; }
+        if key=="codebuddy" { return {source:@image-url("../icons/engines/codebuddy.svg"), mono:false}; }
+        if key=="traecli" { return {source:@image-url("../icons/engines/trae.png"), mono:false}; }
+        if key=="zulu" { return {source:@image-url("../icons/engines/zulu.png"), mono:false}; }
+        if key=="dsh" { return {source:@image-url("../icons/engines/deepseek.svg"), mono:false}; }
+        if key=="mcode" { return {source:@image-url("../icons/engines/minimax.png"), mono:false}; }
+        if key=="cline" { return {source:@image-url("../icons/engines/cline.svg"), mono:true}; }
+        if key=="kilo" { return {source:@image-url("../icons/engines/kilo.svg"), mono:false}; }
+        if key=="kiro-cli" { return {source:@image-url("../icons/engines/kiro.svg"), mono:false}; }
+        if key=="droid" { return {source:@image-url("../icons/engines/droid.svg"), mono:false}; }
+        if key=="auggie" { return {source:@image-url("../icons/engines/auggie.svg"), mono:true}; }
+        if key=="devin" { return {source:@image-url("../icons/engines/devin.svg"), mono:true}; }
+        if key=="goose" { return {source:@image-url("../icons/engines/goose.svg"), mono:true}; }
+        if key=="hermes" { return {source:@image-url("../icons/engines/hermes.png"), mono:false}; }
+        if key=="pi" { return {source:@image-url("../icons/engines/pi.svg"), mono:true}; }
+        if key=="omp" { return {source:@image-url("../icons/engines/omp.svg"), mono:false}; }
+        if key=="muse" { return {source:@image-url("../icons/engines/muse.svg"), mono:true}; }
+        if key=="vibe-acp" { return {source:@image-url("../icons/engines/vibe.svg"), mono:true}; }
+        if key=="junie" { return {source:@image-url("../icons/engines/junie.svg"), mono:false}; }
+        if key=="openhands" { return {source:@image-url("../icons/engines/openhands.png"), mono:false}; }
+        if key=="blackbox" { return {source:@image-url("../icons/engines/blackbox.png"), mono:false}; }
+        if key=="cn" { return {source:@image-url("../icons/engines/continue.png"), mono:false}; }
+        if key=="openclaw" { return {source:@image-url("../icons/engines/openclaw.svg"), mono:false}; }
+        if key=="oz" { return {source:@image-url("../icons/engines/oz.png"), mono:false}; }
+        if key=="autohand" { return {source:@image-url("../icons/engines/autohand.svg"), mono:true}; }
+        if key=="ante-acp" { return {source:@image-url("../icons/engines/ante.svg"), mono:false}; }
+        if key=="prime-agent" { return {source:@image-url("../icons/engines/prime.png"), mono:false}; }
+        if key=="jcode" { return {source:C.dark ? @image-url("../icons/engines/jcode-dark.png") : @image-url("../icons/engines/jcode.png"), mono:false}; }
+        if key=="iflow" { return {source:@image-url("../icons/engines/iflow.png"), mono:false}; }
+        if key=="duo" { return {source:@image-url("../icons/engines/gitlab.svg"), mono:false}; }
+        if key=="bob" { return {source:@image-url("../icons/engines/bob.svg"), mono:true}; }
+        if key=="cortex" { return {source:@image-url("../icons/engines/cortex.svg"), mono:true}; }
+        if key=="stakpak" { return {source:@image-url("../icons/engines/stakpak.png"), mono:false}; }
+        if key=="crow-cli" { return {source:@image-url("../icons/engines/crow.png"), mono:false}; }
+        if key=="dimcode" { return {source:@image-url("../icons/engines/dimcode.svg"), mono:false}; }
+        if key=="dirac" { return {source:@image-url("../icons/engines/dirac.png"), mono:false}; }
+        if key=="harn" { return {source:@image-url("../icons/engines/harn.svg"), mono:true}; }
+        if key=="kimchi" { return {source:@image-url("../icons/engines/kimchi.svg"), mono:false}; }
+        if key=="minion-code" { return {source:@image-url("../icons/engines/minion.svg"), mono:true}; }
+        if key=="nova" { return {source:@image-url("../icons/engines/nova.svg"), mono:true}; }
+        if key=="pool" { return {source:@image-url("../icons/engines/poolside.svg"), mono:true}; }
+        if key=="sigit" { return {source:@image-url("../icons/engines/sigit.svg"), mono:false}; }
+        if key=="a13n-harness-ui" { return {source:@image-url("../icons/engines/agentharness.svg"), mono:false}; }
+        if key=="imagera-code" { return {source:@image-url("../icons/engines/imagera.svg"), mono:false}; }
+        if key=="Inferpal.Host" { return {source:@image-url("../icons/engines/inferpal.png"), mono:false}; }
+        if key=="nodecode" { return {source:@image-url("../icons/engines/nodecode.svg"), mono:false}; }
+        if key=="octomind" { return {source:@image-url("../icons/engines/octomind.svg"), mono:false}; }
+        if key=="pi-n-acp" { return {source:C.dark ? @image-url("../icons/engines/pin-dark.svg") : @image-url("../icons/engines/pin.svg"), mono:false}; }
+        if key=="wstack" { return {source:@image-url("../icons/engines/wrongstack.png"), mono:false}; }
+        if key=="zen" { return {source:@image-url("../icons/engines/zencode.svg"), mono:false}; }
+        if key=="pi-agent-cli-lc" { return {source:@image-url("../icons/engines/zycode.svg"), mono:false}; }
+        if key=="amp" { return {source:@image-url("../icons/engines/amp.svg"), mono:false}; }
+        if key=="glm-acp-agent" { return {source:@image-url("../icons/engines/glm.svg"), mono:true}; }
+        if key=="deepagents-acp" { return {source:@image-url("../icons/engines/deepagents.svg"), mono:true}; }
+        if key=="corust-agent-acp" { return {source:@image-url("../icons/engines/corust.svg"), mono:true}; }
+        if key=="fast-agent-acp" { return {source:@image-url("../icons/engines/fastagent.png"), mono:false}; }
+        if key=="neovate" { return {source:@image-url("../icons/engines/neovate.png"), mono:true}; }
+        if key=="aider" { return {source:@image-url("../icons/engines/aider.png"), mono:false}; }
+        if key=="cuga-acp" { return {source:@image-url("../icons/engines/cuga.png"), mono:false}; }
+        if key=="command-code" { return {source:@image-url("../icons/engines/commandcode.png"), mono:false}; }
+        if key=="mimo" { return {source:@image-url("../icons/engines/mimo.png"), mono:false}; }
+        if key=="raven" { return {source:@image-url("../icons/engines/raven.png"), mono:false}; }
+        if key=="acli" { return {source:@image-url("../icons/engines/rovo.svg"), mono:false}; }
+        if key=="codearts" { return {source:@image-url("../icons/engines/codearts.svg"), mono:false}; }
+        if key=="plurnk" { return {source:@image-url("../icons/engines/plurnk.svg"), mono:false}; }
+        if key=="mercury" { return {source:@image-url("../icons/engines/mercury.svg"), mono:false}; }
+        if key=="zcode-acp" { return {source:@image-url("../icons/engines/zcode.png"), mono:false}; }
+        if key=="reasonix" { return {source:@image-url("../icons/engines/reasonix.png"), mono:false}; }
+        if key=="empryo" { return {source:@image-url("../icons/engines/empryo.png"), mono:false}; }
+        if key=="vtcode" { return {source:@image-url("../icons/engines/vtcode.png"), mono:true}; }
+        return {source:blank, mono:false};
+    }
+    if mark.source.width>0: Image {
+        source:root.mark.source;image-fit:contain;width:100%;height:100%;
+        colorize:root.mark.mono ? C.ink : transparent;
+    }
+    if mark.source.width==0: Label {
+        text:root.brand.badge;color:C.secondary;font-size:root.size*0.54;font-weight:600;horizontal-alignment:center;
+    }
+}

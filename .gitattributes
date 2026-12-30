@@ -1,0 +1,3 @@
+/docs export-ignore
+/.idea export-ignore
+*.py text eol=lf

@@ -1,0 +1,75 @@
+import { Desk, C } from "../state.slint";
+import { Action, Field, Label } from "../components/controls.slint";
+
+export component ChatEditor inherits Rectangle {
+    background:#10182655;
+    function cancel() { Desk.action("cancel-chat-change",Desk.chat-edit-id); }
+    function confirm() { Desk.action("confirm-chat-change",Desk.chat-edit-id); }
+    TouchArea {}
+    FocusScope {
+        focus-on-tab-navigation:false;
+        capture-key-pressed(e) => {
+            if e.text==Key.Escape {root.cancel();return accept;}
+            if e.text==Key.Tab || e.text==Key.Backtab {
+                if e.modifiers.shift || e.text==Key.Backtab {
+                    if save.focused {cancel-button.focus();}
+                    else if cancel-button.focused && !Desk.deleting-chat {title.focus();}
+                    else {save.focus();}
+                } else {
+                    if title.focused {cancel-button.focus();}
+                    else if cancel-button.focused {save.focus();}
+                    else if !Desk.deleting-chat {title.focus();}
+                    else {cancel-button.focus();}
+                }
+                return accept;
+            }
+            reject
+        }
+        Rectangle {
+            width:448px;height:content-bottom + 86px + (Desk.chat-error=="" ? 0px : 46px);
+            private property <length> content-bottom:Desk.deleting-chat ? details.y + details.height : title.y + title.height;
+            background:C.bg;border-radius:16px;border-width:1px;border-color:C.line;
+            drop-shadow-blur:24px;drop-shadow-offset-y:7px;drop-shadow-color:#10182636;
+            init => {
+                if Desk.deleting-chat {cancel-button.focus();}
+                else {title.focus();title.select-all();}
+            }
+            Label {
+                x:24px;y:19px;width:parent.width - 48px;height:32px;font-weight:600;font-size:19px;
+                text:Desk.deleting-chat ? @tr("Delete chat?") : @tr("Rename chat");
+            }
+            title := Field {
+                visible:!Desk.deleting-chat;
+                x:24px;y:68px;width:parent.width - 48px;height:42px;
+                text <=> Desk.chat-title;placeholder:@tr("Chat title");
+                accepted => {root.confirm();}
+                edited => {Desk.chat-error="";}
+            }
+            target := Label {
+                visible:Desk.deleting-chat;
+                x:24px;y:60px;width:parent.width - 48px;height:clamp(self.preferred-height,27px,120px);
+                text:Desk.chat-title;font-weight:600;wrap:word-wrap;
+            }
+            details := Text {
+                visible:Desk.deleting-chat;
+                x:24px;y:target.y + target.height + 8px;width:parent.width - 48px;color:C.secondary;font-size:14px;wrap:word-wrap;
+                text:@tr("This permanently deletes this chat, its draft and its collaboration history. Files in your workspace will be kept.");
+            }
+            if Desk.chat-error!="":Label {
+                x:24px;y:parent.content-bottom + 6px;width:parent.width - 48px;height:44px;
+                text:Desk.chat-error;color:C.bad;wrap:word-wrap;font-size:13px;
+            }
+            cancel-button := Action {
+                x:parent.width - 222px;y:parent.height - 61px;width:90px;height:38px;
+                label:@tr("Cancel");clicked => {root.cancel();}
+            }
+            save := Action {
+                x:parent.width - 122px;y:parent.height - 61px;width:98px;height:38px;
+                label:Desk.deleting-chat ? @tr("Delete") : @tr("Save");
+                primary:true;normal:Desk.deleting-chat ? C.bad : C.ink;
+                hover:Desk.deleting-chat ? C.bad.darker(0.1) : C.secondary;
+                clicked => {root.confirm();}
+            }
+        }
+    }
+}

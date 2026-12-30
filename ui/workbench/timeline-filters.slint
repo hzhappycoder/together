@@ -1,0 +1,48 @@
+import {ScrollView} from "std-widgets.slint";
+import {Desk,C} from "../state.slint";
+import {Label,Action,Hit,Icon,Avatar} from "../components/controls.slint";
+
+export component TimelineFilters inherits FocusScope {
+    callback dismiss;
+    init => {self.focus();}
+    capture-key-pressed(e) => {
+        if e.text==Key.Escape {root.dismiss();return accept;}
+        reject
+    }
+    TouchArea {clicked => {root.dismiss();}}
+    Rectangle {
+        y:58px;width:min(326px,parent.width - 24px);x:parent.width - self.width - 12px;
+        height:min(Desk.team-options.length * 44px + 112px,parent.height - 74px);
+        background:C.bg;border-color:C.line;border-width:1px;border-radius:12px;
+        drop-shadow-color:#0002;drop-shadow-blur:18px;drop-shadow-offset-y:5px;
+        TouchArea {}
+        HorizontalLayout {
+            x:8px;y:9px;width:parent.width - 16px;height:32px;
+            for label[i] in [@tr("All"),@tr("Messages"),@tr("Work"),@tr("Failed actions")]:Action {
+                label:label;size:13px;normal:Desk.team-mode==i ? C.hover : transparent;
+                ink:Desk.team-mode==i ? C.link : C.secondary;
+                weight:Desk.team-mode==i ? 600 : 400;
+                clicked => {Desk.action("timeline-mode",i);}
+            }
+        }
+        Rectangle {y:50px;width:parent.width - 28px;height:1px;background:C.line;}
+        Hit {
+            x:8px;y:56px;height:40px;width:parent.width - 16px;hint:@tr("All members");
+            Label {x:10px;width:parent.width - 50px;text:parent.hint;font-size:14px;font-weight:600;}
+            if Desk.selected-count==0:Icon {x:parent.width - 30px;size:17px;source:@image-url("../icons/check.svg");colorize:C.link;}
+            clicked => {Desk.action("filter-member",0);}
+        }
+        list := ScrollView {
+            y:98px;width:parent.width - 16px;height:parent.height - 110px;
+            viewport-width:self.visible-width;viewport-height:Desk.team-options.length * 44px;
+            for opt[i] in Desk.team-options:Hit {
+                y:i * 44px;width:list.visible-width;height:43px;
+                hint:opt.selected ? @tr("Deselect {}",opt.person.name) : @tr("Select {}",opt.person.name);
+                Avatar {x:9px;size:28px;person:opt.person;subdued:true;}
+                Label {x:48px;width:parent.width - 82px;text:opt.person.name;font-size:14px;color:opt.selected ? C.link : C.secondary;}
+                if opt.selected:Icon {x:parent.width - 30px;size:17px;source:@image-url("../icons/check.svg");colorize:C.link;}
+                clicked => {Desk.action("filter-member",opt.person.id);}
+            }
+        }
+    }
+}

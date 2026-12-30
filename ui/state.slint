@@ -1,0 +1,187 @@
+import { Palette } from "std-widgets.slint";
+export struct EngineBrand { key:string, badge:string }
+export struct RouteOption { title:string, detail:string, found:bool, limited:bool, changes-program:bool }
+export struct Person { id:int, name:string, glyph:string, tone:int, state:string, updated:string, bad:bool, executing:bool }
+export enum TeamView { progress, chats, members, chat, member }
+export struct LogItem { person:Person, count:string, running:bool }
+export struct FilterOption { person:Person, selected:bool }
+export struct SearchResult { chat:int, message:int, pinned:bool, title:string, snippet:string, time:string }
+export struct HistoryItem { id:int, title:string, pinned:bool, busy:bool, unread:bool, bad:bool, pending-approval:bool }
+export struct CardData { disabled:bool, person:Person, intro:string, engine:string, brand:EngineBrand }
+export struct RoomData { id:int, title:string, preview:string, time:string, group:bool, people:[Person] }
+export struct Block { marker:string, depth:int, kind:string, text:string, rows:[[string]], columns:int }
+export struct TextFile { name:string, size:int, content:string }
+export struct Record {
+    body:string, files:[TextFile], skipped:bool, divider:bool,
+    group-label:string, group-open:bool, folded:bool, grouped:bool, run-info:bool, narrative:bool, narrative-label:string,
+    byline:bool, day:string, group-name:string, permission:bool, running:bool,
+    id:int, kind:string, author:Person, time:string, label:string, text:string, blocks:[Block],
+    room:int, quote:int, source:string, cited:string, mentions:[Person], direct-people:[Person],
+    status:string, success:bool, bad:bool, expanded:bool, has-detail:bool, long-detail:bool
+}
+export global Desk {
+    in-out property <string> ui-font;
+    in-out property <string> code-font: "monospace";
+    in-out property <bool> setup:true;
+    in-out property <bool> scanning;
+    in-out property <bool> starting;
+    in-out property <bool> greeting;
+    in-out property <bool> limited-assistant;
+    in-out property <bool> no-left;
+    in-out property <bool> no-right;
+    in-out property <bool> reduced;
+    in-out property <bool> searching;
+    in-out property <bool> team-search;
+    in-out property <string> scan-programs;
+    in-out property <bool> search-pending;
+    in-out property <bool> has-query;
+    in-out property <[SearchResult]> search-results;
+    in-out property <int> focus-search;
+    in-out property <int> search-selection;
+    in-out property <bool> busy;
+    in-out property <bool> stopping;
+    in-out property <bool> main-follow:true;
+    in-out property <bool> side-follow:true;
+    in-out property <bool> can-return;
+    in-out property <bool> form;
+    in-out property <bool> editing;
+    in-out property <bool> new-session;
+    in-out property <bool> loading;
+    in-out property <bool> models-unavailable;
+    in-out property <[EngineBrand]> engine-brands;
+    in-out property <[string]> methods;
+    in-out property <int> detected-count;
+    in-out property <bool> route-open;
+    in-out property <int> route-index:-1;
+    in-out property <int> route-choice:-1;
+    in-out property <string> route-product;
+    in-out property <[RouteOption]> route-options;
+    in-out property <string> scan-clock;
+    in-out property <string> scan-elapsed;
+    out property <string> scan-time:scan-clock=="" ? "" : @tr("{} · {} ms", scan-clock, scan-elapsed);
+    in-out property <int> page;
+    in-out property <int> theme;
+    in-out property <int> language;
+    in-out property <[string]> language-options;
+    out property <string> language-label:@tr("Language");
+    in-out property <int> task;
+    in-out property <int> chat-edit-id;
+    in-out property <bool> deleting-chat;
+    in-out property <string> chat-title;
+    in-out property <string> chat-error;
+    in-out property <int> failure;
+    in-out property <int> approval;
+    in-out property <int> pending-count;
+    in-out property <bool> silent;
+    in-out property <bool> solo;
+    in-out property <[Person]> active;
+    in-out property <[int]> live-indices;
+    in-out property <[LogItem]> logs;
+    in-out property <int> team-mode;
+    in-out property <[FilterOption]> team-options;
+    in-out property <int> selected-count;
+    in-out property <int> review;
+    in-out property <string> approval-title;
+    in-out property <string> approval-detail;
+    in-out property <TeamView> view;
+    in-out property <string> back-label;
+    in-out property <int> jump;
+    in-out property <int> main-jump;
+    in-out property <int> main-unread;
+    in-out property <int> first-unread;
+    in-out property <int> highlighted;
+    in-out property <int> total;
+    in-out property <int> menu-id;
+    in-out property <int> engine-index:-1;
+    in-out property <int> level;
+    in-out property <int> focus-editor;
+    in-out property <int> focus-card:-1;
+    in-out property <int> focus-chat;
+    in-out property <int> show-last;
+    in-out property <length> left:244px;
+    in-out property <length> right:412px;
+    // Transient widths are never written to the saved layout.
+    in-out property <length> drag-left;
+    in-out property <length> drag-right;
+    in-out property <length> main-pos;
+    in-out property <length> side-pos;
+    in-out property <length> list-pos;
+    in-out property <string> issue;
+    in-out property <string> error;
+    in-out property <string> unsaved;
+    in-out property <string> data-dir;
+    in-out property <bool> moving-data;
+    in-out property <bool> data-updated;
+    in-out property <string> query;
+    in-out property <string> topic:@tr("New chat");
+    in-out property <string> status;
+    in-out property <string> draft;
+    in-out property <[TextFile]> attachments;
+    in-out property <TextFile> file-preview;
+    in-out property <bool> file-open;
+    public function preview-attachment(file:TextFile) {
+        self.file-preview=file;
+        self.file-open=true;
+    }
+    public function close-preview() {
+        self.file-open=false;
+        self.file-preview={name:"",size:0,content:""};
+        self.focus-editor+=1;
+    }
+    in-out property <bool> quitting;
+    in-out property <string> quit-description;
+    in-out property <string> heading;
+    in-out property <string> subtitle;
+    in-out property <string> filter;
+    in-out property <string> form-title;
+    in-out property <string> form-error;
+    in-out property <string> agent-name;
+    in-out property <string> model-query;
+    in-out property <string> model;
+    in-out property <string> default-model;
+    in-out property <string> model-hint;
+    in-out property <string> directory;
+    in-out property <string> original;
+    in-out property <string> instruction;
+    in-out property <string> intro;
+    in-out property <[string]> engines;
+    in-out property <[string]> models;
+    in-out property <[string]> levels;
+    in-out property <[HistoryItem]> history;
+    in-out property <[Record]> messages;
+    in-out property <[Record]> events;
+    in-out property <bool> can-expand-all;
+    in-out property <bool> can-collapse-all;
+    callback message-size(int,bool);
+    in-out property <[RoomData]> rooms;
+    in-out property <[Person]> people;
+    in-out property <[Person]> roster;
+    in-out property <Person> watching;
+    in-out property <Person> preview;
+    in-out property <[CardData]> cards;
+    callback action(string,int);
+    callback change(string);
+    callback locate(int,length);
+    pure callback activity-lines([Block],int) -> [Block];
+    pure callback workspace-label(string,bool) -> string;
+    callback copy(string);
+    callback extend-selection(bool);
+    callback release-selection();
+    callback clear-reader-selection();
+    callback copy-selection() -> bool;
+}
+export global C {
+    out property <bool> dark: Desk.theme == 2 || (Desk.theme == 0 && Palette.background.red < 128);
+    out property <color> bg: dark ? #1a1c1f : #fff;
+    out property <color> nav: dark ? #15171a : #f5f6f7;
+    out property <color> subtle: dark ? #22252a : #f9fafb;
+    out property <color> selected: dark ? #30343a : #e6e8eb;
+    out property <color> hover: dark ? #292d32 : #eff1f3;
+    out property <color> ink: dark ? #f1f3f5 : #202327;
+    out property <color> secondary: dark ? #b6bdc6 : #545b64;
+    out property <color> muted: dark ? #a1a9b4 : #707780;
+    out property <color> line: dark ? #353a41 : #e6e8ea;
+    out property <color> link: dark ? #92bfff : #3366ad;
+    out property <color> ok: dark ? #70d4b5 : #10775e;
+    out property <color> bad: dark ? #ff9f99 : #b53c38;
+}

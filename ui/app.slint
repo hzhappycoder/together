@@ -1,0 +1,157 @@
+import { ConnectionPicker } from "components/connections.slint";
+import {Approval} from "workbench/approval.slint";
+import { ChatSearch } from "workbench/chat-search.slint";
+import { ChatEditor } from "workbench/chat-editor.slint";
+import { ScrollView,Palette } from "std-widgets.slint";
+import { Agents } from "pages/agents.slint";
+import { Editor } from "pages/editor.slint";
+import { Settings } from "pages/settings.slint";
+import {Observe} from "workbench/observe.slint";
+import { Start } from "pages/start.slint";
+import { Desk, C } from "state.slint";
+import { Divider,Action,Label } from "components/controls.slint";
+import { ReaderArea } from "components/reader.slint";
+import { Navigation } from "workbench/nav.slint";
+import { MainChat } from "workbench/main-chat.slint";
+export { TeamView, TextFile, LogItem, FilterOption, Desk, EngineBrand, RouteOption, Person, CardData, RoomData, Record, Block, HistoryItem, SearchResult } from "state.slint";
+export component App inherits Window {
+    title:"Together"; background:C.bg;
+    min-width:760px; min-height:560px; preferred-width:1440px; preferred-height:900px;
+    default-font-size:15px;default-font-family:Desk.ui-font;
+    private property <int> theme:Desk.theme;
+    changed theme => {
+        Palette.color-scheme = root.theme==2 ? ColorScheme.dark : root.theme==1 ? ColorScheme.light : ColorScheme.unknown;
+    }
+    private property <bool> has-right:Desk.page==0 && !Desk.no-right;
+    private property <bool> has-left:!Desk.no-left && (!has-right || self.width>=960px);
+    // A divider can disappear mid-drag when the window becomes narrow.
+    changed has-left => {if !self.has-left {Desk.drag-left=0px;}}
+    changed has-right => {if !self.has-right {Desk.drag-right=0px;}}
+    private property <length> lw:has-left ? min(Desk.drag-left>0px ? Desk.drag-left : Desk.left,self.width - 440px - (has-right ? 320px : 0px)) : 0px;
+    private property <length> rw:has-right ? min(Desk.drag-right>0px ? Desk.drag-right : Desk.right,self.width - lw - 440px) : 0px;
+    private property <length> save-height:Desk.unsaved=="" ? 0px : 52px;
+    if Desk.setup:Start { y:0px;height:parent.height - root.save-height; }
+    if !Desk.setup:workbench := FocusScope {
+        y:0px;height:parent.height - root.save-height;
+        focus-on-click:false;
+        focus-on-tab-navigation:false;
+        private property <bool> moving:Desk.moving-data;
+        changed moving => {if !self.moving {self.focus();}}
+        private property <bool> return-to-search;
+        private property <int> page:Desk.page;
+        changed page => {if self.page!=0 {self.focus();}}
+        function open-search(restore-focus:bool) {
+            workbench.return-to-search=restore-focus;
+            Desk.action("search",0);
+        }
+        capture-key-pressed(e) => {
+            if !Desk.searching && e.modifiers.control && !e.modifiers.shift && !e.modifiers.alt && (e.text=="k" || e.text=="K") {
+                workbench.open-search(false);
+                return accept;
+            }
+            reject
+        }
+        if root.has-left:Navigation {
+            x:0px;width:root.lw;
+            search(restore-focus) => {workbench.open-search(restore-focus);}
+        }
+        if Desk.page==0: ReaderArea {x:root.lw;width:parent.width - self.x;}
+        if Desk.page==0: MainChat {x:root.lw;width:parent.width - root.lw - root.rw;left:root.has-left;right:root.has-right;}
+        if Desk.page==1:Agents {x:root.lw;width:parent.width - root.lw;}
+        if Desk.page==2:Settings {x:root.lw;width:parent.width - root.lw;}
+        if Desk.page!=0:Action {x:root.lw + 12px;y:5px;height:30px;width:132px;icon:@image-url("icons/back.svg");label:@tr("Back to chat");ink:C.secondary;size:14px;clicked => {Desk.action("page",0);}}
+        if root.has-right: Observe {x:root.width - root.rw;width:root.rw;}
+        if root.has-left:Divider {extent:root.lw;x:root.lw - 5px;limit:root.width - root.rw - 440px;}
+        if root.has-right:Divider {extent:root.rw;x:root.width - root.rw - 5px;limit:root.width - root.lw - 440px;right:true;}
+        if Desk.searching:ChatSearch {
+            dismiss => {
+                Desk.action("dismiss-search",0);
+                // Only restore the button when it was activated by keyboard or accessibility.
+                if workbench.return-to-search && root.has-left {Desk.focus-search+=1;}
+                else if Desk.page==0 {Desk.focus-editor+=1;}
+                else {workbench.focus();}
+            }
+        }
+    }
+    if Desk.form: Editor {}
+    if Desk.form && Desk.route-open: ConnectionPicker {}
+    if Desk.review>0: Approval {}
+    if Desk.chat-edit-id>0: ChatEditor {}
+    if Desk.unsaved!="":Rectangle {
+        width:parent.width;height:root.save-height;y:parent.height - self.height;
+        background:C.bg;
+        Rectangle { y:0px; height:1px; background:C.line; }
+        Label {x:14px;width:parent.width - 170px;text:Desk.unsaved;color:C.bad;font-size:14px;}
+        Action {
+            x:parent.width - 144px;width:132px;height:36px;normal:C.hover;
+            label:@tr("Retry saving");clicked => {Desk.action("retry-saving",0);}
+        }
+    }
+    if Desk.error!="":Rectangle {
+        width:min(parent.width - 100px,590px);height:clamp(message.preferred-height + 28px,74px,parent.height - 28px);y:14px;border-radius:12px;
+        background:C.bg;border-width:1px;border-color:C.bad;drop-shadow-color:#0002;drop-shadow-blur:15px;
+        message := Label {x:16px;width:parent.width - 60px;text:Desk.error;color:C.bad;font-size:14px;wrap:word-wrap;}
+        Action {x:parent.width - 42px;width:36px;height:36px;hint:@tr("Close");icon:@image-url("icons/close.svg");clicked => {Desk.error="";}}
+    }
+    Timer {
+        running:Desk.data-updated;interval:3500ms;
+        triggered => {Desk.data-updated=false;}
+    }
+    if Desk.file-open:Rectangle {
+        background:#10182655;
+        TouchArea {}
+        FocusScope {
+            capture-key-pressed(e) => {
+                if e.text==Key.Escape {Desk.close-preview();return accept;}
+                if e.text==Key.Tab {return accept;}
+                reject
+            }
+            Rectangle {
+                width:min(parent.width - 80px,820px);height:parent.height - 80px;border-radius:14px;background:C.bg;
+                init => {dismiss.focus();}
+                Label {x:24px;y:0px;height:60px;width:parent.width - 92px;text:Desk.file-preview.name;font-weight:600;}
+                dismiss := Action {x:parent.width - 54px;y:12px;width:36px;height:36px;icon:@image-url("icons/close.svg");hint:@tr("Close");clicked => {Desk.close-preview();}}
+                preview := ScrollView {
+                    width:parent.width - 46px;y:60px;height:parent.height - 82px;
+                    viewport-width:self.visible-width;viewport-height:max(self.visible-height,body.preferred-height);
+                    body := Text {x:0px;y:0px;width:preview.visible-width;wrap:word-wrap;font-family:Desk.code-font;color:C.ink;text:Desk.file-preview.content;}
+                }
+            }
+        }
+    }
+    if Desk.quitting:Rectangle {
+        background:#10182655;
+        TouchArea {}
+        FocusScope {
+            capture-key-pressed(e) => {
+                if e.text==Key.Escape {Desk.action("stay",0);return accept;}
+                if e.text==Key.Tab {if stay.focused {quit.focus();} else {stay.focus();} return accept;}
+                reject
+            }
+            Rectangle {
+                width:460px;height:195px;background:C.bg;border-radius:16px;
+                init => {stay.focus();}
+                Label {x:24px;y:20px;height:32px;text:@tr("Quit Together?");font-size:19px;font-weight:600;}
+                Label {x:24px;y:54px;width:parent.width - 48px;height:60px;wrap:word-wrap;text:Desk.quit-description;}
+                stay := Action {x:112px;y:132px;width:110px;height:40px;label:@tr("Back");normal:C.nav;clicked => {Desk.action("stay",0);}}
+                quit := Action {x:232px;y:132px;width:204px;height:40px;label:@tr("Stop tasks and quit");ink:C.bad;clicked => {Desk.action("quit",0);}}
+            }
+        }
+    }
+    if Desk.moving-data:Rectangle {
+        background:#10182655;
+        TouchArea {mouse-cursor:wait;}
+        FocusScope {
+            focus-on-tab-navigation:false;
+            init => {self.focus();}
+            capture-key-pressed(e) => {accept}
+        }
+        Rectangle {
+            width:380px;height:112px;border-radius:16px;
+            background:C.bg;border-width:1px;border-color:C.line;
+            drop-shadow-blur:24px;drop-shadow-offset-y:7px;drop-shadow-color:#10182636;
+            Label {y:22px;height:30px;horizontal-alignment:center;font-weight:600;font-size:17px;text:@tr("Copying and verifying data…");}
+            Label {y:58px;height:28px;horizontal-alignment:center;color:C.secondary;font-size:14px;text:@tr("The new folder will be used as soon as it’s ready.");}
+        }
+    }
+}

@@ -1,0 +1,529 @@
+import { ScrollView } from "std-widgets.slint";
+import { Desk,C,Block,Record,TextFile,TeamView } from "../state.slint";
+import { Label,Action,Hit,Avatar,Icon } from "controls.slint";
+import { WorkGroup,WorkHeading } from "work-record.slint";
+import { DirectTitle } from "direct-title.slint";
+
+component SelectableText inherits TextInput {
+    in property <string> source;
+    text:source;
+    read-only:true;
+    single-line:false;
+    height:self.preferred-height;
+    color:C.ink;
+    selection-background-color:C.dark ? #2b496f : #c9e0ff;
+    selection-foreground-color:C.ink;
+    // Slint 1.16 can paste on middle click even in read-only mode, breaking
+    // the text binding. Restore the source and keep recycled lines in sync.
+    edited => {self.text=self.source;}
+    changed source => {
+        if self.text!=self.source {self.text=self.source;}
+        self.clear-selection();
+    }
+}
+
+// A message owns a TouchArea around its paragraphs. The pressed TextInput
+// keeps its native mouse grab while the parent tracks the drag across items.
+component Paragraph inherits SelectableText {
+    enabled:self.visible;
+    cursor-position-changed(_) => {if self.has-focus {Desk.extend-selection(false);}}
+    changed has-focus => {if !self.has-focus {Desk.release-selection();}}
+    key-pressed(e) => {
+        if e.modifiers.control && !e.modifiers.shift && !e.modifiers.alt {
+            if e.text=="a" {Desk.extend-selection(true);return accept;}
+            if e.text=="c" && Desk.copy-selection() {return accept;}
+        }
+        reject
+    }
+}
+
+component WideBlock inherits Rectangle {
+    in property <Block> block;
+    private property <bool> table:block.kind=="table";
+    private property <length> cell: max(150px,(self.width - 8px) / max(1,block.columns));
+    height:table ? grid.preferred-height + 16px : code.preferred-height + 34px;
+    background:C.nav;border-radius:8px;
+    ScrollView {
+        width:parent.width - 4px;height:parent.height - 4px;
+        viewport-width:max(self.visible-width,root.table ? root.block.columns * root.cell : code.preferred-width + 28px);
+        viewport-height:self.visible-height;
+        code := Paragraph {
+            width:self.preferred-width;visible:root.block.kind=="code";
+            x:13px;y:10px;font-family:Desk.code-font;font-size:14px;
+            source:self.visible ? root.block.text : "";
+        }
+        grid := VerticalLayout {
+            width:root.cell * root.block.columns;
+            height:self.preferred-height;spacing:1px;
+            for row[i] in root.block.rows:HorizontalLayout {
+                spacing:1px;
+                for value in row:Rectangle {
+                    width:root.cell - 1px; min-height:max(44px,body.preferred-height + 20px);
+                    background:i==0 ? C.selected : C.bg;
+                    body := Paragraph {
+                        width:root.cell - 19px;height:parent.height;vertical-alignment:center;
+                        wrap:word-wrap;font-size:14px;
+                        font-weight:i==0 ? 600 : 400;source:value;
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Child controls handle text drags and button clicks first. Only a click
+// starting on the uncovered background should dismiss a reader selection.
+export component ReaderArea inherits TouchArea {
+    clicked => {Desk.clear-reader-selection();}
+}
+
+// The vertical layout retains its settled width during a drag. Only the
+// children of nearby rows use the live width. Latch them until release so
+// changing a row's height cannot repeatedly move it in and out of range.
+component ReflowItem inherits Rectangle {
+    in property <bool> resizing;
+    in property <length> live-width;
+    in property <length> offset;
+    in property <length> viewport-height;
+    in property <length> gap;
+    callback shift(length);
+    private property <bool> active;
+    // A row created mid-drag has no previous layout to reuse. Defer any
+    // geometry reads until the parent has finished creating its repeater.
+    init => {self.active=self.resizing;}
+    private property <bool> observing;
+    private property <bool> nearby:observing && !active
+        ? self.y + self.height>offset && self.y<offset + viewport-height + 64px : false;
+    out property <length> content-width:active ? live-width : self.width;
+    // The row and its paragraph each compensate for height changes above
+    // them in their own coordinate system when the full layout catches up.
+    private property <length> anchor:-1px;
+    changed nearby => {if self.nearby {self.active=true;}}
+    changed resizing => {
+        self.observing=self.resizing;
+        if self.resizing {
+            // In a gap, anchor the next visible item, not the one above it.
+            self.anchor=self.y - self.gap<=self.offset && self.offset<self.y + self.height ? self.y : -1px;
+        } else {
+            self.active=false;
+            if self.anchor>=0px {self.shift(self.anchor - self.y);}
+        }
+    }
+}
+
+component BodyText inherits ReaderArea {
+    in property <bool> resizing;
+    in property <length> settled-width;
+    callback shift(length);
+    in property <length> viewport-top;
+    in property <length> viewport-height;
+    in property <[Block]> parts;
+    in property <length> size:16px;
+    in property <bool> technical;
+    private property <length> offset:viewport-top - self.absolute-position.y;
+    height:paragraphs.preferred-height;
+    paragraphs := VerticalLayout {
+        x:0px;width:root.settled-width; spacing:9px;
+        for b in root.parts: ReflowItem {
+            resizing:root.resizing;live-width:root.width;
+            offset:root.offset;viewport-height:root.viewport-height;gap:9px;
+            shift(delta) => {root.shift(delta);}
+            private property <bool> is-wide:b.kind=="code" || b.kind=="table";
+            height:is-wide ? wide.preferred-height : line.preferred-height + 3px;
+            private property <length> indent:b.depth==0 ? 0px :
+                min(self.content-width / 2, (b.depth - 1) * 20px + max(20px, marker.preferred-width + 7px));
+            marker := Text {
+                x:max(0px,parent.indent - self.preferred-width - 7px);y:1px;
+                font-size:root.size;color:C.ink;text:b.marker;
+            }
+            line := Paragraph {
+                visible:!parent.is-wide;
+                // TextInput shapes the entire paragraph on every paint. Reuse
+                // nearby paragraphs, but never allocate a history-sized layer.
+                cache-rendering-hint:!root.resizing && self.height<=4096phx && self.width<=2048phx
+                    && parent.y + parent.height>=root.offset - 80px
+                    && parent.y<=root.offset + root.viewport-height + 80px;
+                x:parent.indent;width:parent.content-width - self.x;wrap:word-wrap;
+                source:self.visible ? b.text : "";
+                font-family:root.technical ? Desk.code-font : Desk.ui-font;
+                font-size:b.kind=="heading" ? root.size + 3px : root.size;
+                font-weight:b.kind=="heading" ? 600 : 400;
+                color:b.kind=="add" ? C.ok : b.kind=="del" ? C.bad : C.ink;
+            }
+            // Ordinary paragraphs need no horizontal scroll view or table.
+            wide := VerticalLayout {
+                x:parent.indent;width:parent.content-width - self.x;
+                height:self.preferred-height;
+                if parent.is-wide: WideBlock {block:b;}
+            }
+        }
+    }
+}
+
+export component Files inherits Rectangle {
+    in property <[TextFile]> files;
+    in property <bool> editing;
+    height:min(files.length,2) * 37px;
+    list := ScrollView {
+        viewport-width:self.visible-width;
+        viewport-height:root.files.length * 37px;
+        for file[i] in root.files: Rectangle {
+            y:i * 37px;height:35px;width:list.visible-width;background:C.nav;border-radius:7px;
+            Hit {
+                x:0px;width:parent.width - (root.editing ? 36px : 0px);
+                hint:@tr("Preview {}",file.name);
+                clicked => {Desk.preview-attachment(file);}
+                Label {x:10px;width:parent.width - details.width - 16px;text:file.name;color:C.link;font-size:13px;}
+                details := Label {x:parent.width - self.width;width:root.editing ? 178px : 132px;
+                    text:root.editing ? @tr("{} B · Sends full text",file.size) : @tr("{} B · Preview",file.size);
+                    color:C.secondary;font-size:12px;}
+            }
+            if root.editing:Action {x:parent.width - 35px;width:35px;height:35px;icon-size:15px;
+                icon:@image-url("../icons/close.svg");hint:@tr("Remove {}",file.name);clicked => {Desk.action("remove-file",i);}}
+        }
+    }
+}
+
+component Message inherits Rectangle {
+    in property <bool> resizing;
+    in property <length> settled-width;
+    callback shift(length);
+    in property <length> viewport-top;
+    in property <length> viewport-height;
+    in property <Record> record;
+    private property <bool> user:record.kind=="user";
+    height:(user ? bubble.height + files.height : answer.y + answer.height) + 30px;
+    if root.record.divider: Rectangle {
+        y:0px;height:28px;
+        Rectangle {x:0px;width:parent.width / 2 - 35px;height:1px;background:C.line;}
+        Label {width:64px;text:root.record.time;font-size:12px;color:C.secondary;horizontal-alignment:center;}
+        Rectangle {x:parent.width / 2 + 35px;width:parent.width - self.x;height:1px;background:C.line;}
+    }
+    background:Desk.highlighted>0 && Desk.highlighted==record.id ? C.hover : transparent;
+    border-radius:10px;
+    bubble := Rectangle {
+        visible:root.user;y:0px;
+        width:min(parent.width * 0.86,natural.preferred-width + 36px);
+        x:parent.width - self.width;
+        height:root.record.body=="" ? 0px : body.preferred-height + 24px;
+        border-radius:16px;background:C.hover;
+        natural := Text {visible:false;font-size:16px;text:root.record.body;}
+        body := SelectableText {width:parent.width - 32px;wrap:word-wrap;font-size:16px;source:root.record.body;}
+    }
+    files := Files {y:bubble.height;files:root.record.files;}
+    if root.user && root.record.status!="":Rectangle {
+        y:parent.height - 30px;height:26px;x:0px;width:parent.width - 34px;
+        Label {width:parent.width - (root.record.skipped ? 158px : 0px);x:0px;horizontal-alignment:right;font-size:13px;
+            text:root.record.status;color:root.record.bad || root.record.skipped ? C.bad : C.secondary;}
+        if root.record.skipped:Action {x:parent.width - 155px;width:155px;height:26px;size:13px;ink:C.link;
+            label:@tr("Add to draft");clicked => {Desk.action("recover",root.record.id);}}
+    }
+    answer := BodyText {
+        y:root.record.divider ? 39px : 0px;visible:!root.user;parts:root.record.blocks;
+        resizing:root.resizing;settled-width:root.settled-width;
+        shift(delta) => {root.shift(delta);}
+        viewport-top:root.viewport-top;viewport-height:root.viewport-height;
+    }
+    Action {x:root.user ? parent.width - self.width : 0px;y:parent.height - 30px;width:29px;height:26px;
+        ink:C.muted;icon-size:14px;icon:@image-url("../icons/copy.svg");hint:@tr("Copy message");clicked => {Desk.copy(root.record.text);}}
+}
+
+// Use the outer reader's scroll position, so a large tool result still
+// scrolls as part of the timeline and only visible lines need glyphs.
+component ActivityText inherits ReaderArea {
+    in property <[Block]> parts;
+    in property <length> viewport-top;
+    in property <length> viewport-height;
+    private property <length> stride:max(22px,sample.preferred-height + 2px);
+    private property <length> cell:max(1px,sample.preferred-width / 10);
+    private property <int> columns:max(8,floor(self.width / cell) - 1);
+    private property <[Block]> lines:Desk.activity-lines(parts,columns);
+    private property <length> offset:viewport-top - self.absolute-position.y;
+    private property <int> first:max(0,floor(offset / stride) - 1);
+    private property <int> end:min(lines.length,ceil((offset + viewport-height) / stride) + 1);
+    height:lines.length * stride;
+    sample := Text {visible:false;text:"0000000000";font-size:14px;font-family:Desk.code-font;}
+    for i in max(0,root.end - root.first): Paragraph {
+        private property <int> index:root.first + i;
+        private property <Block> line:root.lines[index];
+        changed index => {self.clear-selection();}
+        x:0px;y:index * root.stride;height:root.stride;width:parent.width;
+        source:line.text;font-size:14px;font-family:Desk.code-font;vertical-alignment:center;
+        color:line.kind=="add" ? C.ok : line.kind=="del" ? C.bad : C.ink;
+    }
+}
+
+component Detail inherits Rectangle {
+    in property <bool> resizing;
+    in property <length> settled-width;
+    callback shift(length);
+    in property <length> viewport-top;
+    in property <length> viewport-height;
+    in property <Record> record;
+    private property <bool> chat:record.kind=="chat";
+    private property <bool> exchange:record.kind=="exchange";
+    private property <bool> work:record.kind=="work";
+    private property <bool> system:record.kind=="system";
+    private property <bool> group-chat:record.group-name!="";
+    private property <bool> stack-group:group-chat && self.width<400px;
+    private property <bool> prose:chat || exchange || record.narrative;
+    private property <length> header-height:record.narrative ? 24px : stack-group ? 55px : work ? 31px : 34px;
+    private property <length> indent:(record.run-info ? 0px : 40px) + (record.grouped ? 16px : 0px);
+    height:system ? notice.preferred-height + 26px : content.y + content.height + files.height
+        + (work ? (record.narrative ? 7px : record.grouped && !record.expanded ? 1px : 9px) : 22px);
+    // The software renderer uses 16-bit coordinates. Clip decoration for
+    // long tool results to the viewport, including the group guide line.
+    private property <length> clip-start:clamp(root.viewport-top - root.absolute-position.y - 8px,0px,root.height);
+    private property <length> clip-height:min(root.height - self.clip-start,root.viewport-height + 16px);
+    if Desk.highlighted>0 && Desk.highlighted==record.id: Rectangle {
+        y:root.clip-start;height:root.clip-height;
+        border-radius:8px;background:C.hover;
+    }
+    notice := SelectableText {visible:root.system;width:parent.width - 18px;source:root.system ? root.record.text : "";wrap:word-wrap;
+        horizontal-alignment:center;font-size:13px;color:C.muted;}
+    if root.chat || root.exchange: Hit {
+        width:30px;height:30px;x:0px;y:0px;hint:@tr("View {}",root.record.author.name);
+        enabled:root.record.author.id>0 && root.record.author.id!=Desk.watching.id;hover:transparent;
+        Avatar {size:29px;person:root.record.author;subdued:true;}
+        clicked => {Desk.action("member",root.record.author.id);}
+    }
+    if root.work && root.record.grouped:Rectangle {
+        x:root.indent - 9px;y:root.clip-start;height:root.clip-height;width:1px;background:C.line;
+    }
+    if root.work && !root.record.narrative:WorkHeading {
+        record:root.record;x:root.indent;y:0px;width:parent.width - self.x;
+    }
+    if root.record.narrative:Label {
+        x:root.indent;y:0px;width:parent.width - self.x;height:root.header-height;
+        text:root.record.narrative-label;color:C.secondary;font-size:13px;font-weight:500;
+    }
+    if root.chat || root.exchange: Hit {
+        x:root.indent;y:0px;height:29px;width:parent.width - self.x;
+        hover:transparent;
+        hint:root.exchange ? @tr("Go to original message: {}",root.record.label) : root.record.label;
+        clicked => {
+            if root.chat {Desk.action("member",root.record.author.id);}
+            else {Desk.action("origin",root.record.id);}
+        }
+        private property <length> title-width:max(0px,badge.x - 6px);
+        if root.record.direct-people.length==2:DirectTitle {
+            x:0px;width:parent.title-width;people:root.record.direct-people;active:parent.over;
+        }
+        if root.record.direct-people.length!=2:Label {
+            x:0px;width:parent.title-width;font-size:14px;font-weight:600;color:parent.over ? C.link : C.ink;
+            text:root.stack-group ? root.record.author.name : root.record.label;
+        }
+        badge := Label {width:min(self.preferred-width,74px);x:time.x - self.width - (root.record.status!="" ? 10px : 2px);
+            font-size:12px;color:root.record.bad ? C.bad : C.secondary;text:root.record.status;horizontal-alignment:right;}
+        time := Label {width:self.preferred-width;x:parent.width - self.width;
+            font-size:12px;color:C.muted;horizontal-alignment:right;text:root.record.time;}
+    }
+    if root.stack-group:Hit {
+        x:root.indent;width:parent.width - self.x;y:29px;height:23px;hint:@tr("Go to original message: {}",root.record.label);
+        Label {text:@tr("{} · {}",@tr("Group"),root.record.group-name);font-size:13px;color:C.link;}
+        clicked => {Desk.action("origin",root.record.id);}
+    }
+    private property <length> after-quote:header-height + (record.quote==0 ? 0px : 37px);
+    if root.record.quote>0:Hit {
+        x:root.indent;y:root.header-height;height:31px;width:parent.width - self.x;
+        normal:C.nav;hint:@tr("Go to quoted message");clicked => {Desk.action("quote",root.record.quote);}
+        Rectangle {x:0px;width:3px;background:C.selected;}
+        Label {x:12px;width:parent.width - 20px;font-size:13px;color:C.secondary;
+            text:root.record.source + " · " + root.record.cited;}
+    }
+    for who[i] in root.record.mentions: Hit {
+        x:root.indent;y:root.after-quote + 24px * i;
+        width:parent.width - self.x;height:24px;hint:@tr("View {}",who.name);
+        Label {text:"@" + who.name;color:C.link;}
+        clicked => {Desk.action("member",who.id);}
+    }
+    // Measure wrapped text at the actual reader width, without constructing
+    // every Markdown paragraph, code view and table for collapsed messages.
+    sample := Text {visible:false;font-size:15px;text:"0\n0\n0";}
+    measure := Text {
+        visible:false;width:content.width;font-size:15px;wrap:word-wrap;
+        text:root.prose ? root.record.body : "";
+    }
+    private property <bool> long-message:prose && measure.preferred-height > sample.preferred-height + 1px;
+    // Only rooms have bulk actions. Report transitions after a splitter drag settles.
+    Timer {
+        interval:1ms;
+        running:root.chat && !root.resizing && root.width>root.indent && root.long-message!=root.record.has-detail;
+        triggered => {Desk.message-size(root.record.id,root.long-message);}
+    }
+    private property <bool> preview:long-message && !record.expanded;
+    content := VerticalLayout {
+        height:self.preferred-height;
+        x:root.indent;
+        width:parent.width - self.x;
+        y:root.after-quote + 24px * root.record.mentions.length;
+        if root.work && root.record.bad && !root.record.expanded && root.record.body!="":Hit {
+            height:min(44px,reason.preferred-height + 5px);
+            hint:@tr("Show details");clicked => {Desk.action("expand",root.record.id);}
+            reason := Label {x:21px;width:parent.width - 21px;text:root.record.body;font-size:13px;color:C.bad;wrap:word-wrap;}
+        }
+        if root.preview: Rectangle {
+            height:sample.preferred-height;clip:true;
+            Text {
+                x:0px;y:0px;width:parent.width;height:parent.height;text:root.record.body;
+                wrap:word-wrap;overflow:elide;color:C.ink;font-size:15px;
+            }
+        }
+        if root.record.long-detail: ActivityText {
+            parts:root.record.blocks;
+            viewport-top:root.viewport-top;viewport-height:root.viewport-height;
+        }
+        if !root.preview && !root.system && !root.record.long-detail && (root.prose || root.record.expanded): BodyText {
+            parts:root.record.blocks;size:root.prose ? 15px : 14px;technical:!root.prose;
+            resizing:root.resizing;settled-width:root.settled-width - root.indent;
+            shift(delta) => {root.shift(delta);}
+            viewport-top:root.viewport-top;viewport-height:root.viewport-height;
+        }
+        if root.long-message: HorizontalLayout {
+            height:30px;alignment:start;
+            Action {
+                height:30px;size:13px;ink:C.link;
+                label:root.record.expanded ? @tr("Collapse message") : @tr("Show full message");
+                clicked => {
+                    // Keep the message start in reach when collapsing from its last line.
+                    Desk.side-follow=false;
+                    if root.absolute-position.y < root.viewport-top {
+                        root.shift(root.absolute-position.y - root.viewport-top - 12px);
+                    }
+                    Desk.action("expand",root.record.id);
+                }
+            }
+        }
+    }
+    files := Files {y:content.y + content.height;files:root.record.files;}
+
+}
+
+export component Reader inherits Rectangle {
+    in property <bool> side;
+    in property <[Record]> rows;
+    in-out property <length> pos;
+    in-out property <bool> follow;
+    in property <int> target;
+    private property <bool> has-unread:!side && Desk.main-unread>0;
+    private property <length> bottom:min(0px,scroll.visible-height - scroll.viewport-height);
+    private property <length> inset:side ? 21px : max(24px,(self.width - 760px)/2,self.width * 0.074);
+    private property <length> available:scroll.visible-width - root.inset * 2;
+    private property <length> settled;
+    private property <bool> dragging:Desk.drag-right>0px || (!side && Desk.drag-left>0px);
+    private property <bool> resizing;
+    changed available => {if !self.dragging {self.settled=self.available;}}
+    changed dragging => {
+        // Commit the stack width before either level restores its anchor.
+        if !self.dragging {self.settled=self.available;}
+        self.resizing=self.dragging;
+    }
+    function shift(delta:length) {
+        if !root.follow && delta!=0px {root.pos+=delta;}
+    }
+    function sync-position(){
+        scroll.viewport-y = root.follow ? root.bottom : clamp(root.pos,root.bottom,0px);
+        if root.follow && root.pos != root.bottom {root.pos=root.bottom;}
+    }
+    init => {root.settled=root.available;root.sync-position();}
+    changed bottom => {root.sync-position();}
+    changed pos => {root.sync-position();}
+    changed follow => {root.sync-position();}
+    scroll := ScrollView {
+        // Derive the space for jump controls from the full height to avoid a
+        // feedback loop as the scroll view shrinks to make room for them.
+        private property <bool> side-jump:root.side && (Desk.can-return ||
+            (!root.follow && stack.preferred-height + footer.preferred-height + 50px>root.height));
+        y:0px;height:parent.height - (root.has-unread ? 44px : self.side-jump ? 56px : 0px);
+        viewport-width:self.visible-width;
+        viewport-height:max(self.visible-height,stack.preferred-height + footer.preferred-height + 50px);
+        scrolled => {
+            root.pos=self.viewport-y;
+            root.follow=self.viewport-y <= root.bottom + 6px;
+        }
+        stack := VerticalLayout {
+            x:root.inset;y:22px;width:root.settled;
+            height:self.preferred-height;spacing:root.side ? 0px : 12px;
+            // Keep positions for jumps without building hidden messages or folded details.
+            for item in root.rows: row := ReflowItem {
+                resizing:root.resizing;live-width:root.available;
+                offset:-scroll.viewport-y - stack.y;viewport-height:scroll.visible-height;
+                gap:stack.spacing;height:contents.preferred-height;
+                shift(delta) => {root.shift(delta);}
+                contents := VerticalLayout {
+                    x:0px;y:0px;width:parent.content-width;height:self.preferred-height;
+                    padding-bottom:root.side && !item.folded && item.kind=="system" ? 4px : 0px;
+                    private property <bool> requested:root.target>0 && root.target==item.id;
+                    Timer {
+                        interval:24ms;running:parent.requested;
+                        triggered => {
+                            Desk.locate(item.id,row.y);
+                            if !root.side && item.id==Desk.first-unread && row.y >= -root.bottom {
+                                root.follow=true;
+                            }
+                        }
+                    }
+                    Timer {
+                        interval:250ms;
+                        running:!root.side && item.id>0 && item.id==Desk.first-unread && !root.follow
+                            && root.target==0;
+                        triggered => {
+                            // Read row geometry after layout, outside the repeater's initialization.
+                            if row.y + stack.y + scroll.viewport-y <= scroll.visible-height - 96px {
+                                Desk.action("read-reply",item.id);
+                            }
+                        }
+                    }
+                    if root.side && item.day!="":Rectangle {
+                        height:35px;
+                        Rectangle {x:0px;width:parent.width/2 - 54px;height:1px;background:C.line;}
+                        Label {width:106px;text:item.day;font-size:12px;color:C.muted;horizontal-alignment:center;}
+                        Rectangle {x:parent.width/2 + 54px;width:parent.width - self.x;height:1px;background:C.line;}
+                    }
+                    if root.side && item.byline:Hit {
+                        enabled:Desk.view==TeamView.progress;
+                        height:36px;hint:@tr("View {}",item.author.name);hover:transparent;
+                        Avatar {x:0px;size:29px;person:item.author;subdued:true;}
+                        Label {x:40px;width:parent.width - 90px;text:item.author.name;font-weight:600;font-size:14px;color:parent.over ? C.link : C.ink;}
+                        if item.grouped || !item.bad:Label {x:parent.width - 44px;width:44px;text:item.time;color:C.muted;font-size:12px;horizontal-alignment:right;}
+                        clicked => {Desk.action("member",item.author.id);}
+                    }
+                    if root.side && item.group-label!="":WorkGroup {record:item;}
+                    if root.side && !item.folded:Detail {
+                        record:item;resizing:root.resizing;settled-width:root.settled;
+                        shift(delta) => {root.shift(delta);}
+                        viewport-top:scroll.absolute-position.y;viewport-height:scroll.visible-height;
+                    }
+                    if !root.side:Message {
+                        record:item;resizing:root.resizing;settled-width:root.settled;
+                        shift(delta) => {root.shift(delta);}
+                        viewport-top:scroll.absolute-position.y;viewport-height:scroll.visible-height;
+                    }
+                }
+            }
+        }
+        // Transient controls scroll with the messages without becoming history rows.
+        footer := VerticalLayout {
+            x:root.inset;y:stack.y + stack.height;width:root.available;height:self.preferred-height;
+            @children
+        }
+    }
+    if (!root.side && !root.follow) || scroll.side-jump:Action {
+        private property <bool> unread:root.has-unread;
+        y:parent.height - (unread ? 40px : 48px);width:unread ? max(164px,self.preferred-width) : 164px;height:36px;
+        private property <image> empty;
+        icon:unread ? @image-url("../icons/down.svg") : empty;
+        label:unread ? (Desk.main-unread==1 ? @tr("1 new message") : @tr("{} new messages",Desk.main-unread))
+            : root.side && Desk.can-return ? @tr("Back to previous") : @tr("Jump to latest");
+        normal:unread ? C.bg : C.selected;ink:C.link;size:14px;
+        border-radius:unread ? 18px : 9px;
+        border-width:unread || self.focused ? 1px : 0px;
+        border-color:self.focused ? C.link : C.line;
+        drop-shadow-blur:unread ? 10px : 0px;drop-shadow-offset-y:2px;drop-shadow-color:unread ? #10192826 : transparent;
+        clicked => {
+            if self.unread {Desk.main-jump=Desk.first-unread;}
+            else if root.side && Desk.can-return {Desk.action("return",0);}
+            else {root.follow=true;root.sync-position();}
+        }
+    }
+}

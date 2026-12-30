@@ -1,0 +1,48 @@
+import { ScrollView } from "std-widgets.slint";
+import { Desk,C } from "../state.slint";
+import { PickerFace } from "picker.slint";
+import { Hit,Action,Field } from "controls.slint";
+
+export component ModelPicker inherits Rectangle {
+    in property <bool> welcome;
+    private property <string> fallback: welcome && Desk.default-model!="" && Desk.default-model!="default"
+        ? @tr("{} (default)", Desk.default-model) : @tr("Engine default");
+    in property <bool> open-above:welcome;
+    out property <bool> focused:trigger.focused;
+    height:41px;
+    caption := PickerFace {
+        background:root.welcome ? C.bg : C.subtle;
+        value:Desk.model=="" ? root.fallback : Desk.model;
+        focused:root.focused;
+    }
+    trigger := Hit {
+        hint:@tr("Choose a model");hover:C.hover.transparentize(0.7);enabled:!Desk.starting;
+        outlined:false;
+        accessible-description:caption.value;
+        clicked => {Desk.model-query="";Desk.change("models");popup.show();}
+    }
+    popup := PopupWindow {
+        x:0px;y:root.open-above ? -self.height - 4px : parent.height + 3px;
+        width:root.welcome ? 420px : root.width;height:235px;
+        Rectangle {
+            background:C.bg;border-width:1px;border-radius:10px;border-color:C.line;
+            init => {search.focus();}
+            search := Field {
+                x:7px;y:7px;width:parent.width - 14px;height:37px;placeholder:@tr("Enter a model name and press Enter");
+                text <=> Desk.model-query;edited => {Desk.change("models");}
+                accepted => {Desk.model=Desk.model-query;Desk.change("model");popup.close();}
+            }
+            choices := ScrollView {
+                y:50px;height:parent.height - 56px;viewport-width:self.visible-width;
+                viewport-height:max(self.visible-height,(Desk.models.length+1)*36px);
+                Action {x:6px;y:0px;width:choices.visible-width - 12px;height:35px;leading:true;label:root.fallback;size:14px;normal:Desk.model=="" ? C.hover : transparent;
+                    clicked => {Desk.model="";Desk.change("model");popup.close();}}
+                for m[i] in Desk.models:Action {
+                    x:6px;y:(1+i)*36px;width:choices.visible-width - 12px;height:35px;leading:true;size:14px;label:m;
+                    normal:m==Desk.model ? C.hover : transparent;
+                    clicked => {Desk.model=m;Desk.change("model");popup.close();}
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,99 @@
+import { Desk,C } from "../state.slint";
+import { Action,Label,Robots,Field,Icon,Hit,Spinner } from "../components/controls.slint";
+import { Files,Reader } from "../components/reader.slint";
+
+component Composer inherits Rectangle {
+    border-radius:18px; border-width:1px; border-color:input.focused ? C.muted : C.line;
+    background:C.bg;drop-shadow-blur:14px;drop-shadow-offset-y:4px;drop-shadow-color:#1722360d;
+    private property <bool> ready:Desk.draft!="" || Desk.attachments.length>0;
+    height:64px + input.height + files.height;
+    files := Files {y:8px;width:parent.width - 24px;files:Desk.attachments;editing:true;}
+    private property <int> focus-request:Desk.focus-editor;
+    changed focus-request => {if Desk.page==0 && !Desk.form {input.focus();}}
+    function submit(){if root.ready && !Desk.stopping {Desk.action("send",0);input.focus();}}
+    input := Field {
+        y:15px + files.height;x:19px;height:clamp(self.content-height + 5px,56px,152px);width:parent.width - 38px;plain:true;size:16px;
+        text <=> Desk.draft;placeholder:Desk.task==0 ? @tr("Tell your assistant what you need…") : @tr("Add details or ask a follow-up…");multi:true;send-mode:true;
+        edited => {Desk.change("draft");}
+        accepted => {root.submit();}
+    }
+    Action {x:11px;y:parent.height - 49px;height:35px;width:35px;icon:@image-url("../icons/add.svg");ink:C.secondary;
+        hint:@tr("Attach text file");clicked => {Desk.action("attach",0);}}
+    if Desk.busy: Action {
+        x:parent.width - self.width - (root.ready ? 61px : 17px);y:parent.height - 49px;width:151px;height:35px;
+        label:Desk.stopping ? @tr("Stopping…") : @tr("Stop task");size:13px;icon:@image-url("../icons/stop.svg");ink:C.bad;normal:C.subtle;
+        enabled:!Desk.stopping;tooltip:true;hint:@tr("Stop all work in this chat");clicked => {Desk.action("stop",0);}
+    }
+    if !Desk.busy || root.ready:Action {
+        x:parent.width - 53px;y:parent.height - 49px;width:35px;height:35px;border-radius:18px;
+        primary:true;enabled:root.ready && !Desk.stopping;normal:self.enabled ? C.ink : C.muted;
+        hint:@tr("Send");icon:@image-url("../icons/send.svg");clicked => {root.submit();}
+    }
+}
+export component MainChat inherits Rectangle {
+    in property <bool> left;
+    in property <bool> right;
+    Rectangle {y:67px;height:1px;background:C.line;}
+    if !left:Action {x:12px;y:16px;width:34px;height:36px;icon:@image-url("../icons/left.svg");hint:@tr("Show sidebar");clicked => {Desk.action("left",0);}}
+    if !left && Desk.pending-count>0:Action {
+        x:48px;y:21px;width:40px;height:26px;border-radius:13px;normal:C.selected;ink:C.bad;
+        label:Desk.pending-count;hint:@tr("Review pending requests ({})",Desk.pending-count);tooltip:true;
+        clicked => {Desk.action("pending",0);}
+    }
+    Label {x:root.left ? 28px : Desk.pending-count>0 ? 98px : 55px;y:0px;height:68px;width:parent.width - self.x - 68px;font-size:17px;font-weight:600;text:Desk.topic;}
+    Action {x:parent.width - 59px;y:16px;width:34px;height:36px;icon:@image-url("../icons/right.svg");ink:C.secondary;hint:root.right ? @tr("Hide collaboration") : @tr("Show collaboration");clicked => {Desk.action("right",0);}}
+    private property <bool> working:Desk.busy && !Desk.stopping && Desk.approval==0 && Desk.failure==0 && !Desk.silent;
+    private property <bool> pinned:Desk.status!="" && !working;
+    private property <string> status-action:Desk.approval>0 ? @tr("Review") : Desk.silent ? @tr("Ask for update") : Desk.failure>0 ? @tr("View error") : Desk.active.length>1 ? @tr("View members") : @tr("View log");
+    private property <string> status-hint:@tr("{} · {}",Desk.status,root.status-action);
+    if Desk.task!=0: Reader {
+        y:69px;height:box.y - self.y - (root.pinned ? 52px : 12px);
+        rows:Desk.messages;pos <=> Desk.main-pos;follow <=> Desk.main-follow;target:Desk.main-jump;
+        if root.working:Rectangle {
+            height:40px;
+            Hit {
+                x:-8px;y:4px;height:36px;hint:root.status-hint;
+                width:min(parent.width + 8px,caption.preferred-width + link.preferred-width + 68px);
+                clicked => {Desk.action("status",0);}
+                Spinner {x:8px;colorize:C.ok;}
+                caption := Label {x:32px;width:parent.width - link.width - 68px;text:Desk.status;font-size:14px;color:C.secondary;}
+                link := Label {x:caption.x + caption.width + 12px;width:self.preferred-width;text:root.status-action;font-size:14px;color:C.link;}
+                Icon {x:link.x + link.width + 2px;size:14px;source:@image-url("../icons/next.svg");colorize:C.link;}
+            }
+        }
+    }
+    private property <bool> welcome:Desk.greeting && box.y>=225px;
+    if Desk.task==0 && root.welcome: Rectangle {
+        width:box.width;height:205px;y:box.y - 218px;
+        Label {y:0px;height:36px;text:@tr("Hi, I’m your assistant.");font-weight:600;font-size:22px;}
+        Hit {
+            y:47px;height:88px;hover:transparent;hint:@tr("Manage agents");clicked => {Desk.action("page",1);}
+            Label {wrap:word-wrap;vertical-alignment:top;font-size:16px;
+                text:Desk.limited-assistant ? @tr("I can answer your questions here. To ask other agents for help, switch to an engine with collaboration tools in Agents.") : @tr("Tell me what you need. You can add teammates in Agents and I’ll bring them in when they can help.");}
+        }
+        Label {y:133px;height:32px;text:@tr("Where shall we start?");font-size:16px;}
+        Action {x:-11px;y:168px;height:30px;width:245px;ink:C.link;size:14px;leading:true;
+            label:Desk.limited-assistant ? @tr("Change assistant engine") : Desk.total==1 ? @tr("Add your first teammate") : @tr("Agents");
+            icon:@image-url("../icons/agents.svg");icon-size:16px;clicked => {
+                if Desk.limited-assistant {Desk.action("edit",1);}
+                else if Desk.total==1 {Desk.action("edit",0);}
+                else {Desk.action("page",1);}
+            }}
+    }
+    if Desk.task==0 && !root.welcome:Rectangle {
+        y:box.y - 118px;height:135px;width:box.width;
+        Label {y:0px;height:49px;text:@tr("What shall we work on?");horizontal-alignment:center;
+            font-size:parent.width<460px ? 24px : 29px;font-weight:600;}
+        Robots {x:parent.width - 140px;width:118px;y:57px;height:83px;active:Desk.draft=="";}
+    }
+    if root.pinned:Hit {
+        x:box.x;y:box.y - 44px;width:box.width;height:36px;hint:root.status-hint;
+        clicked => {Desk.action("status",0);}
+        Label {x:9px;width:parent.width - 134px;font-size:14px;text:Desk.status;color:Desk.failure>0 ? C.bad : Desk.busy ? C.ok : C.secondary;}
+        Label {x:parent.width - 122px;width:114px;text:root.status-action;horizontal-alignment:TextHorizontalAlignment.right;color:C.link;font-size:14px;}
+    }
+    box := Composer {
+        width:min(760px,parent.width - max(46px,parent.width * 0.15));
+        y:Desk.task==0 ? min(parent.height - self.height - 16px,parent.height / 2 + (Desk.greeting ? 28px : -20px)) : parent.height - self.height - 31px;
+    }
+}

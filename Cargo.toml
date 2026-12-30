@@ -1,0 +1,79 @@
+[package]
+name = "together"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+license = "MIT"
+publish = false
+
+[lints.clippy]
+mod_module_files = "deny"
+
+[dependencies]
+anyhow = "1"
+chrono = "0.4"
+# Send ICU diagnostics through the log facade instead of stderr per CJK segment.
+icu_provider = { version = "2.4", features = ["logging"] }
+# Use the same text hit testing and selection offsets as the active Slint renderer.
+i-slint-core = { version = "=1.16.1", default-features = false }
+pulldown-cmark = { version = "0.13", default-features = false }
+regex = "1"
+rfd = "0.17"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+slint = { version = "=1.16.1", default-features = false, features = ["std", "backend-winit", "renderer-femtovg", "renderer-software", "compat-1-2"] }
+sys-locale = "0.3"
+tempfile = "3"
+unicode-segmentation = "1"
+unicode-width = "0.2"
+ureq = { version = "3", default-features = false }
+uuid = { version = "1", features = ["v4"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSEvent", "NSMenu", "NSMenuItem", "NSResponder", "NSWindow"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+arboard = { version = "3.7", default-features = false }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Use the window's long-lived clipboard on both X11 and Wayland.
+i-slint-backend-selector = { version = "=1.16.1", default-features = false }
+# Activate the renderer and font backend's matching runtime loader together.
+i-slint-common = { version = "=1.16.1", default-features = false, features = ["fontconfig-dlopen"] }
+
+[target.'cfg(windows)'.dependencies]
+dunce = "1"
+tokio = { version = "1", features = ["rt", "net", "io-util", "time"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_Security_Authorization", "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_Threading",
+] }
+
+[build-dependencies]
+# Use the same parser as slint-build for translation checks.
+i-slint-compiler = { version = "=1.16.1", default-features = false }
+regex = "1"
+rspolib = "0.1"
+slint-build = "=1.16.1"
+
+[profile.dev]
+debug = 0
+
+# Keep the desktop event loop responsive when running long chats with
+# cargo run. Optimize text shaping and painting without optimizing app code.
+[profile.dev.package]
+i-slint-core = { opt-level = 2 }
+i-slint-renderer-femtovg = { opt-level = 2 }
+i-slint-renderer-software = { opt-level = 2 }
+femtovg = { opt-level = 2 }
+read-fonts = { opt-level = 2 }
+parley = { opt-level = 2 }
+harfrust = { opt-level = 2 }
+
+[dev-dependencies]
+png = "0.18"

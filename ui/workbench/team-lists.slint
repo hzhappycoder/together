@@ -1,0 +1,61 @@
+import {ScrollView} from "std-widgets.slint";
+import {Desk,C} from "../state.slint";
+import {Label,Hit,Icon,Avatar} from "../components/controls.slint";
+import {DirectTitle} from "../components/direct-title.slint";
+
+export component MemberList inherits ScrollView {
+    viewport-width:self.visible-width;
+    viewport-height:max(self.visible-height,18px + Desk.logs.length * 66px);
+    viewport-y <=> Desk.list-pos;
+    Timer {running:Desk.active.length>0;interval:1s;triggered => {Desk.change("activity-times");}}
+    for item[i] in Desk.logs:Hit {
+        x:10px;y:9px + i * 66px;height:64px;width:root.visible-width - 20px;
+        hint:@tr("{} · {}",item.person.name,item.person.state);
+        Avatar {x:12px;size:34px;person:item.person;subdued:true;}
+        if item.running:Rectangle {x:36px;y:37px;width:12px;height:12px;border-radius:6px;background:C.ok;border-color:C.bg;border-width:2px;}
+        Label {x:58px;y:7px;height:25px;width:parent.width - 90px;font-weight:600;text:item.person.name;}
+        Label {
+            x:58px;y:32px;height:23px;width:stamp.x - self.x - 4px;font-size:13px;
+            color:item.person.bad ? C.bad : item.running ? C.ok : C.secondary;
+            text:item.person.state;
+        }
+        stamp := Label {
+            width:min(self.preferred-width,parent.width - 166px);x:parent.width - 33px - self.width;
+            y:32px;height:23px;font-size:12px;color:C.muted;horizontal-alignment:right;
+            text:item.running && item.person.updated!="" ? item.person.updated : item.count;
+        }
+        Icon {x:parent.width - 26px;size:15px;source:@image-url("../icons/next.svg");}
+        clicked => {Desk.action("member",item.person.id);}
+    }
+}
+
+export component ChatList inherits Rectangle {
+    if Desk.rooms.length==0:Label {
+        width:parent.width - 48px;wrap:word-wrap;horizontal-alignment:center;
+        color:C.muted;font-size:14px;text:Desk.solo ? @tr("Only your assistant is available. You can start now.")
+            : Desk.task==0 ? @tr("Team chats will appear here.") : @tr("No team chats yet");
+    }
+    list := ScrollView {
+        viewport-width:self.visible-width;
+        viewport-height:max(self.visible-height,18px + Desk.rooms.length * 72px);
+        viewport-y <=> Desk.list-pos;
+        for room[i] in Desk.rooms:Hit {
+            x:10px;y:9px + 72px*i;width:list.visible-width - 20px;height:70px;
+            hint:room.title;clicked => {Desk.action("room",room.id);}
+            private property <bool> direct:!room.group && room.people.length==2;
+            if direct:Avatar {x:12px;size:34px;person:room.people[0];subdued:true;}
+            if direct:DirectTitle {
+                x:58px;y:9px;height:26px;width:parent.width - 118px;people:room.people;active:parent.over;
+            }
+            if !direct:Rectangle {
+                for p[j] in room.people:Avatar {
+                    person:p;size:19px;subdued:true;x:10px + mod(j,2)*19px;y:16px + floor(j/2)*19px;
+                    border-width:1px;border-color:C.bg;
+                }
+                Label {x:58px;y:9px;height:26px;width:parent.width - 118px;font-weight:600;text:room.title;}
+            }
+            Label {x:parent.width - 57px;y:9px;height:26px;width:46px;font-size:12px;color:C.muted;text:room.time;horizontal-alignment:right;}
+            Label {x:58px;y:36px;height:24px;width:parent.width - self.x - 11px;font-size:13.5px;color:C.secondary;text:room.preview;}
+        }
+    }
+}

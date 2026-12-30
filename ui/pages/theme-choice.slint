@@ -1,0 +1,80 @@
+import { C, Desk } from "../state.slint";
+import { Hit, Icon, Label } from "../components/controls.slint";
+
+// Both halves of the system preview share the same window geometry.
+component Preview inherits Rectangle {
+    in property <bool> dark;
+    private property <color> line:dark ? #555d69 : #dce1e8;
+    background:dark ? #354051 : #e4ebf5;
+    border-radius:12px;
+    Rectangle {
+        y:parent.height * 0.17;width:parent.width * 0.82;height:parent.height;
+        background:root.dark ? #202429 : #ffffff;border-radius:6px;
+        drop-shadow-blur:8px;drop-shadow-color:#14213424;drop-shadow-offset-y:2px;
+        Rectangle {
+            x:0px;width:parent.width * 0.28;height:parent.height;
+            background:root.dark ? #191c21 : #f6f7fa; border-top-left-radius:6px;
+            for i in 3: Rectangle {
+                x:parent.width * 0.16 + i * 5px;y:parent.height * 0.11;
+                width:3px;height:3px;border-radius:2px;background:root.dark ? #767e89 : #c0c7d1;
+            }
+            for i in 3: Rectangle {
+                x:parent.width * 0.16;y:parent.height * (0.3 + i * 0.16);
+                width:parent.width * (i==2 ? 0.46 : 0.68);height:parent.height * 0.055;
+                background:i==0 ? (root.dark ? #526e96 : #b2caed) : root.line;border-radius:3px;
+            }
+        }
+        Rectangle {
+            x:parent.width * 0.36;width:parent.width * 0.56;
+            Rectangle {
+                x:parent.width * 0.38;y:parent.height * 0.16;width:parent.width * 0.62;height:parent.height * 0.17;
+                background:root.dark ? #3c567b : #dae8fb;border-radius:6px;
+            }
+            Rectangle {
+                x:0px;y:parent.height * 0.45;
+                width:parent.height * 0.13;height:self.width;border-radius:self.width / 2;
+                background:root.dark ? #98baf2 : #80a9df;
+            }
+            for i in 2: Rectangle {
+                x:parent.width * 0.2;y:parent.height * (0.47 + i * 0.12);
+                width:parent.width * (i==0 ? 0.78 : 0.51);height:parent.height * 0.054;
+                background:root.line;border-radius:3px;
+            }
+        }
+    }
+}
+
+export component ThemeChoice inherits Hit {
+    in property <int> index;
+    private property <bool> selected:Desk.theme==index;
+    accessible-role:radio-button;accessible-checked:selected;
+    clicked => {Desk.theme=root.index;}
+    hover:transparent;outlined:false;border-radius:12px;
+    preview := Rectangle {
+        y:0px;width:parent.width;height:parent.height - 34px;
+        border-radius:12px;clip:true;
+        Preview {dark:root.index==2;}
+        if root.index==0:Rectangle {
+            x:parent.width / 2;width:parent.width / 2;clip:true;
+            Preview {x:-parent.width;width:preview.width;dark:true;}
+        }
+        Rectangle {
+            border-radius:12px;border-width:root.selected ? 2px : 1px;
+            border-color:root.selected ? C.link : root.over ? C.muted : C.line;
+        }
+        if root.selected:Rectangle {
+            x:parent.width - 28px;y:8px;width:20px;height:20px;
+            border-radius:10px;background:C.link;
+            Icon {size:14px;source:@image-url("../icons/check.svg");colorize:C.bg;}
+        }
+    }
+    Label {
+        y:preview.height + 4px;height:28px;text:root.hint;horizontal-alignment:center;
+        font-size:root.width < 135px ? 13px : 14px;font-weight:root.selected ? 600 : 400;
+        color:root.selected ? C.ink : C.secondary;
+    }
+    if root.focused:Rectangle {
+        x:-4px;y:-4px;width:parent.width + 8px;height:preview.height + 8px;
+        border-radius:16px;border-width:1px;border-color:C.link;
+    }
+}

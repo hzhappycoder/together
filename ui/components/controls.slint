@@ -1,0 +1,240 @@
+import { Palette, ScrollView } from "std-widgets.slint";
+import { Desk,C,Person } from "../state.slint";
+
+export component Label inherits Text {
+    color:C.ink; font-size:15px; vertical-alignment:center;
+    overflow:elide; horizontal-alignment:left; width:100%; height:100%;
+}
+
+export component Hit inherits Rectangle {
+    in property <bool> enabled:true;
+    in property <string> hint;
+    out property <bool> focused:keys.has-focus;
+    out property <bool> over:area.has-hover && root.enabled;
+    in property <color> normal:transparent;
+    in property <color> hover:C.hover;
+    in property <bool> outlined:true;
+    in property <bool> has-menu;
+    callback clicked(from-pointer:bool);
+    callback context-requested(length, length);
+    accessible-role:button; accessible-label:hint; accessible-enabled:enabled;
+    accessible-action-default => {if root.enabled {root.clicked(false);}}
+    background: area.pressed && enabled ? C.selected : over ? hover : normal;
+    border-radius:9px;
+    border-width: keys.has-focus && outlined ? 1px : 0px;
+    border-color:C.link;
+    forward-focus:keys;
+    keys := FocusScope {
+        enabled:root.enabled;
+        focus-on-click:false;
+        key-pressed(e) => {
+            if root.has-menu && (e.text==Key.Menu || (e.text==Key.F10 && e.modifiers.shift)) {
+                root.context-requested(14px,root.height - 4px);
+                return accept;
+            }
+            if (e.text == Key.Return || e.text == " ") {root.clicked(false);return accept;}
+            reject
+        }
+    }
+    area := TouchArea {
+        enabled:root.enabled; mouse-cursor:pointer; clicked => {root.clicked(true);}
+        pointer-event(e) => {
+            if root.has-menu && e.button==PointerEventButton.right && e.kind==PointerEventKind.down {
+                root.context-requested(self.mouse-x,self.mouse-y);
+            }
+        }
+    }
+    @children
+}
+
+export component Icon inherits Image {
+    in property <length> size:20px;
+    width:size; height:size; colorize:C.secondary;
+}
+
+export component Spinner inherits Rectangle {
+    in property <length> size:16px;
+    in property <color> colorize:C.secondary;
+    width:size;height:size;
+    Icon {
+        size:root.size;colorize:root.colorize;source:@image-url("../icons/spinner.svg");
+        transform-rotation:Desk.reduced ? 0deg : mod(animation-tick(),1200ms)/1200ms * 360deg;
+    }
+}
+
+export component Action inherits Hit {
+    in property <string> label;
+    in property <image> icon;
+    in property <bool> primary;
+    in property <color> ink:primary ? C.bg : C.ink;
+    in property <length> size:15px;
+    in property <length> icon-size:19px;
+    in property <int> weight:400;
+    in property <bool> leading;
+    in property <bool> tooltip:label == "";
+    in property <bool> tooltip-left:root.absolute-position.x < 160px;
+    hint:label;
+    normal:primary ? C.ink : transparent;
+    hover:primary ? C.secondary : C.hover;
+    opacity:self.enabled ? 1 : 0.48;
+    preferred-height:36px;
+    preferred-width:label == "" ? 34px : caption.preferred-width + slot + 26px;
+    private property <length> slot:icon.width > 0 ? icon-size + (label=="" ? 0px : 11px) : 0px;
+    private property <length> start: label == "" ? (self.width - slot) / 2
+        : leading ? 13px : max(0px, (self.width - slot - caption.preferred-width) / 2);
+    if root.icon.width > 0: Icon {x:root.start;size:root.icon-size;source:root.icon;colorize:root.ink;}
+    caption := Text {x:root.start + root.slot;width:max(0px,parent.width - self.x);height:parent.height;
+        text:root.label;color:root.ink;font-size:root.size;font-weight:root.weight;vertical-alignment:center;
+        horizontal-alignment:left;overflow:elide;}
+    delay := Timer {
+        running:root.over && root.tooltip && root.hint != "";
+        interval:550ms;
+        triggered => {root.tip=true;}
+    }
+    private property <bool> tip;
+    changed over => {if !self.over {tip=false;}}
+    if tip: Rectangle {
+        width:hint-label.preferred-width + 16px;height:28px;
+        x: root.tooltip-left ? 0px : parent.width - self.width;
+        y: root.absolute-position.y > 90px ? -31px : parent.height + 3px;
+        background:C.ink;border-radius:6px;
+        hint-label := Label {text:root.hint; font-size:12px; color:C.bg;horizontal-alignment:center;}
+    }
+}
+
+export component Avatar inherits Rectangle {
+    in property <Person> person;
+    in property <length> size:40px;
+    width:size;height:size;border-radius:size/2;
+    in property <bool> subdued;
+    background: subdued && C.dark ? [#243c53,#3a3050,#193f37,#493421,#502b3a,#1b3f49][person.tone]
+        : [#dbeaff,#eee3ff,#d7f2e7,#ffebce,#fce0e7,#d5eef6][person.tone];
+    Label {text:root.person.glyph; color:root.subdued && C.dark ? [#9dd1ff,#d1b4ff,#98dec7,#ffc891,#ffb8cf,#98d9ee][root.person.tone] : [#275b9e,#6946a3,#116848,#9f4a13,#99435c,#236477][root.person.tone];
+        horizontal-alignment:center; font-size:root.size * 0.46; font-weight:600;}
+}
+
+export component Robots inherits Rectangle {
+    in property <bool> active:true;
+    private property <bool> blink;
+    Timer {running:!Desk.reduced && root.active;interval:5200ms;triggered => {root.blink=true;}}
+    Timer {running:root.blink;interval:150ms;triggered => {root.blink=false;}}
+    Image {width:100%;height:100%;source:root.blink ? @image-url("../icons/blink.svg") : @image-url("../icons/robots.svg");image-fit:contain;}
+}
+
+export component Field inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    in property <bool> multi;
+    in property <bool> plain;
+    in property <bool> send-mode;
+    in property <length> size:15px;
+    in property <bool> enabled:true;
+    out property <bool> focused:input.has-focus;
+    out property <length> content-height:input.preferred-height;
+    out property <bool> overflowing:input.width > scroll.visible-width;
+    out property <bool> composing:input.preedit-text!="";
+    callback edited;
+    callback accepted;
+    public function select-all() { input.select-all(); }
+    forward-focus:input;
+    preferred-height:multi ? 72px : 41px;
+    background:plain ? transparent : C.bg;
+    border-color:input.has-focus ? C.link : C.line;
+    border-width:plain ? 0px : 1px; border-radius:9px;
+    private property <length> pad:plain ? 0px : 12px;
+    if root.text=="" && !root.composing: Label {
+        x:root.pad; y:root.multi && !root.plain ? 9px : 0px;
+        height:root.multi ? 27px : parent.height; width:parent.width - 2 * root.pad;
+        text:root.placeholder; color:C.muted; font-size:root.size;
+    }
+    scroll := ScrollView {
+        x:root.pad; y:root.multi && !root.plain ? 9px : 0px;
+        width:parent.width - root.pad * 2; height:parent.height - self.y * 2;
+        viewport-width:self.visible-width;
+        viewport-height:max(self.visible-height,input.preferred-height);
+        changed visible-width => {if !root.multi {input.reveal-caret();}}
+        input := TextInput {
+            // Move the single line inside the clipped viewport without adding a scrollbar.
+            property <length> caret-x;
+            property <length> offset;
+            function reveal-caret() {
+                self.offset = clamp(-self.x, self.caret-x + self.text-cursor-width - scroll.visible-width, self.caret-x);
+            }
+            accessible-label:root.placeholder;
+            font-size:root.size;color:C.ink; enabled:root.enabled;
+            // Slint paints IME preedit as a selection. Keep the RGB for the macOS caret.
+            selection-background-color:root.composing ? Palette.selection-background.transparentize(1) : Palette.selection-background;
+            selection-foreground-color:root.composing ? C.secondary : Palette.selection-foreground;
+            single-line:!root.multi; wrap:root.multi ? word-wrap : no-wrap;
+            vertical-alignment:root.multi ? top : center;
+            width:root.multi ? scroll.visible-width : max(scroll.visible-width,self.preferred-width + self.text-cursor-width);
+            x:root.multi ? 0px : -min(self.offset,self.width - scroll.visible-width);
+            height:scroll.viewport-height;
+            page-height:scroll.visible-height;
+            accepted => {root.accepted();}
+            edited => {root.edited();}
+            key-pressed(e) => {
+                if root.send-mode && e.text==Key.Return && !e.modifiers.shift && !root.composing {
+                    root.accepted();return accept;
+                }
+                reject
+            }
+            cursor-position-changed(p) => {
+                if root.multi {
+                    if p.y + scroll.viewport-y < 0px {scroll.viewport-y = -p.y;}
+                    if p.y + scroll.viewport-y + 23px > scroll.height {scroll.viewport-y = min(0px,scroll.height - p.y - 23px);}
+                } else {
+                    self.caret-x = p.x;
+                    self.reveal-caret();
+                }
+            }
+        }
+    }
+}
+
+export component Divider inherits Rectangle {
+    in property <bool> right;
+    in property <length> limit;
+    in property <length> extent;
+    width:11px;
+    Rectangle {width:1px;background:C.line;}
+    TouchArea {
+        mouse-cursor:ew-resize;
+        private property <length> original;
+        function finish(commit:bool) {
+            if root.right {
+                if commit && Desk.drag-right>0px && Desk.drag-right!=self.original {Desk.right=Desk.drag-right;}
+                Desk.drag-right=0px;
+            } else {
+                if commit && Desk.drag-left>0px && Desk.drag-left!=self.original {Desk.left=Desk.drag-left;}
+                Desk.drag-left=0px;
+            }
+        }
+        pointer-event(e) => {
+            if e.kind==PointerEventKind.cancel {self.finish(false);}
+            if e.button==PointerEventButton.left {
+                if e.kind==PointerEventKind.down {
+                    self.original=root.extent;
+                    if root.right {Desk.drag-right=root.extent;}
+                    else {Desk.drag-left=root.extent;}
+                }
+                if e.kind==PointerEventKind.up {self.finish(true);}
+            }
+        }
+        moved => {
+            if self.pressed {
+                // The pointer coordinates move with the divider.
+                if root.right {Desk.drag-right=clamp(root.extent - self.mouse-x + self.pressed-x,320px,root.limit);}
+                else {Desk.drag-left=clamp(root.extent + self.mouse-x - self.pressed-x,200px,root.limit);}
+            }
+        }
+        double-clicked => {
+            self.finish(false);
+            if root.right {Desk.right=412px;}else{Desk.left=244px;}
+        }
+    }
+}
+
+export component Caption inherits Label {
+    height:26px;font-size:14px;color:C.secondary;font-weight:600;
+}

@@ -1,0 +1,24 @@
+import { C,Person } from "../state.slint";
+import { Label,Icon } from "controls.slint";
+
+// The sender's avatar is a separate target. The names open the original chat.
+export component DirectTitle inherits Rectangle {
+    in property <[Person]> people;
+    in property <bool> active;
+    private property <length> gap:self.width<195px ? 4px : 7px;
+    private property <length> available:max(0px,self.width - arrow.size - 2 * gap);
+    first := Label {
+        x:0px;width:min(self.preferred-width, max(root.available/2, root.available - second.preferred-width));
+        text:root.people[0].name;font-weight:600;font-size:root.width<200px ? 13px : 14px;
+        color:root.active ? C.link : C.ink;
+    }
+    arrow := Icon {
+        x:first.width + root.gap;size:15px;colorize:root.active ? C.link : C.muted;
+        source:@image-url("../icons/arrow-right.svg");
+    }
+    second := Label {
+        x:arrow.x + arrow.width + root.gap;width:root.available - first.width;
+        text:root.people[1].name;font-weight:400;font-size:first.font-size;
+        color:root.active ? C.link : C.secondary;
+    }
+}

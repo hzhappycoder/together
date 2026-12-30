@@ -1,0 +1,170 @@
+import { ScrollView } from "std-widgets.slint";
+import { Desk, C } from "../state.slint";
+import { Label, Action, Avatar, Field, Caption, Spinner } from "../components/controls.slint";
+import { ModelPicker } from "../components/model-picker.slint";
+import { OptionPicker } from "../components/picker.slint";
+import { WorkspaceField } from "../components/workspace-field.slint";
+
+component SectionTitle inherits Label {
+    y:0px;height:27px;font-size:16px;font-weight:600;
+}
+
+export component Editor inherits Rectangle {
+    background:#10182648;
+    private property <bool> stacked:self.width < 860px;
+    private property <bool> compact:!stacked && self.height < 640px;
+    private property <length> first-row:compact ? 32px : 42px;
+    private property <length> step:compact ? 78px : 96px;
+    private property <length> second-row:first-row + step;
+    private property <length> text-height:compact ? 85px : 108px;
+    TouchArea {}
+    FocusScope {
+        focus-on-tab-navigation:false;
+        capture-key-pressed(e) => {
+            if e.text==Key.Escape {Desk.action("cancel",0);return accept;}
+            if e.text==Key.Return && e.modifiers.control {Desk.action("save",0);return accept;}
+            reject
+        }
+        dialog := Rectangle {
+            width:min(root.stacked ? 600px : 840px,parent.width - 40px);
+            height:min(root.stacked ? 900px : 600px,parent.height - 42px);
+            border-radius:18px;background:C.bg;drop-shadow-color:#111a2d33;drop-shadow-blur:30px;drop-shadow-offset-y:10px;
+            Label {x:30px;y:14px;width:parent.width - 88px;height:45px;text:Desk.form-title;font-weight:600;font-size:21px;}
+            Action {x:parent.width - 58px;y:18px;width:35px;height:35px;icon:@image-url("../icons/close.svg");hint:@tr("Close");clicked => {Desk.action("cancel",0);}}
+            fields := ScrollView {
+                y:70px;height:parent.height - self.y - (Desk.form-error=="" ? 81px : 132px);
+                viewport-width:self.visible-width;
+                viewport-height:max(self.visible-height, max(profile.height,settings.y + settings.height) + (root.compact ? 5px : 10px));
+                function reveal(top:length, bottom:length) {
+                    self.viewport-y = -clamp(-self.viewport-y, max(0px,bottom - self.visible-height), top);
+                }
+                // Keep keyboard focus in view when the settings move below the profile.
+                changed visible-height => {self.reveal-focus();}
+                function reveal-focus() {
+                    if workspace.focused {
+                        self.reveal(settings.y + workspace-title.y,settings.y + settings.height);
+                    } else if effort.focused {
+                        self.reveal(settings.y + effort-title.y,settings.y + effort.y + effort.height);
+                    } else if models.focused {
+                        self.reveal(settings.y + root.second-row,settings.y + models.y + models.height);
+                    } else if engine.focused {
+                        self.reveal(settings.y,settings.y + engine.y + engine.height);
+                    } else if intro.focused {
+                        self.reveal(intro-title.y,profile.height);
+                    }
+                }
+                changed viewport-height => {
+                    self.viewport-y=clamp(self.viewport-y,self.visible-height - self.viewport-height,0px);
+                }
+                profile := Rectangle {
+                    x:30px;y:0px;width:root.stacked ? fields.visible-width - 60px : 380px;height:intro.y + intro.height;
+                    init => {name.focus();}
+                    SectionTitle {text:@tr("Agent profile");}
+                    Avatar {x:0px;y:name.y - 3px;size:44px;person:Desk.preview;}
+                    Caption {x:58px;y:root.first-row;width:parent.width - 58px;text:@tr("Name");}
+                    name := Field {
+                        x:58px;y:root.first-row + 29px;width:parent.width - 58px;height:41px;background:C.subtle;
+                        text <=> Desk.agent-name;placeholder:@tr("Choose a recognizable name");
+                        edited => {Desk.change("name");}
+                        changed focused => {if self.focused {fields.reveal(0px,self.y + self.height);}}
+                    }
+                    Caption {y:root.second-row;text:@tr("Instructions (optional)");}
+                    instructions := Field {
+                        y:root.second-row + 29px;height:root.text-height;multi:true;background:C.subtle;text <=> Desk.instruction;
+                        placeholder:@tr("Describe how this agent should work");
+                        edited => {Desk.change("config");}
+                        changed focused => {if self.focused {fields.reveal(self.y - 30px,self.y + self.height);}}
+                    }
+                    intro-title := Caption {x:0px;y:instructions.y + instructions.height + (root.compact ? 12px : 24px);width:self.preferred-width;text:@tr("Introduction");}
+                    Label {
+                        x:intro-title.width + 12px;y:intro-title.y;width:parent.width - self.x;height:26px;
+                        text:@tr("Sent with agent messages");font-size:13px;color:C.muted;
+                    }
+                    intro := Field {
+                        y:intro-title.y + 29px;height:root.text-height;multi:true;background:C.subtle;text <=> Desk.intro;
+                        placeholder:@tr("Tell other agents what you do best");
+                        edited => {Desk.change("config");}
+                        changed focused => {if self.focused {fields.reveal-focus();}}
+                    }
+                }
+                Rectangle {
+                    background:C.line;
+                    x:root.stacked ? profile.x : profile.x + profile.width + 24px;
+                    y:root.stacked ? profile.height + 24px : 0px;
+                    width:root.stacked ? profile.width : 1px;height:root.stacked ? 1px : profile.height;
+                }
+                settings := Rectangle {
+                    x:root.stacked ? profile.x : profile.x + profile.width + 48px;
+                    y:root.stacked ? profile.height + 48px : 0px;
+                    width:fields.visible-width - self.x - 30px;
+                    height:workspace.y + workspace.height + (Desk.original!="" ? 88px : root.compact ? 26px : 36px);
+                    changed y => {fields.reveal-focus();}
+                    SectionTitle {text:@tr("Runtime settings");}
+                    Caption {x:0px;y:root.first-row;width:120px;text:@tr("Engine");}
+                    if Desk.methods[Desk.engine-index]!="": Action {
+                        x:parent.width - self.width;y:root.first-row - 2px;width:min(parent.width - 120px,self.preferred-width);height:30px;
+                        size:13px;ink:C.link;label:@tr("{} · Advanced", Desk.methods[Desk.engine-index]);
+                        clicked => {Desk.action("routes",Desk.engine-index);}
+                        changed focused => {if self.focused {fields.reveal(settings.y,settings.y + engine.y + engine.height);}}
+                    }
+                    engine := OptionPicker {
+                        y:root.first-row + 29px;with-icon:Desk.engine-index>=0;brand:Desk.engine-brands[Desk.engine-index];
+                        label:@tr("Engine");model:Desk.engines;current-index <=> Desk.engine-index;
+                        selected(value) => {Desk.change("engine");}
+                        changed focused => {if self.focused {fields.reveal-focus();}}
+                    }
+                    Caption {y:root.second-row;text:@tr("Model");}
+                    if Desk.loading: Spinner {
+                        x:parent.width - 23px;y:root.second-row + 5px;
+                        accessible-role:progress-indicator;accessible-label:@tr("Loading available models…");
+                    }
+                    if !Desk.loading: Action {
+                        x:parent.width - 30px;y:root.second-row - 2px;height:30px;width:30px;icon-size:17px;ink:C.secondary;
+                        icon:@image-url("../icons/refresh.svg");hint:@tr("Refresh models");
+                        clicked => {Desk.change("refresh");}
+                        changed focused => {if self.focused {fields.reveal(settings.y + self.y,settings.y + models.y + models.height);}}
+                    }
+                    models := ModelPicker {
+                        y:root.second-row + 29px;open-above:self.absolute-position.y + 280px > root.height;
+                        changed focused => {if self.focused {fields.reveal-focus();}}
+                    }
+                    hint := Label {
+                        y:models.y + models.height + 4px;height:Desk.model-hint=="" ? 0px : self.preferred-height;wrap:word-wrap;
+                        text:Desk.model-hint;color:C.bad;font-size:12px;
+                    }
+                    effort-title := Caption {y:max(root.second-row + root.step,hint.y + hint.height + 4px);text:@tr("Reasoning effort");}
+                    effort := OptionPicker {
+                        y:effort-title.y + 29px;label:effort-title.text;model:Desk.levels;
+                        current-index <=> Desk.level;enabled:Desk.levels.length>1;
+                        selected(value) => {Desk.change("effort");}
+                        changed focused => {if self.focused {fields.reveal-focus();}}
+                    }
+                    workspace-title := Caption {y:effort-title.y + root.step;text:@tr("Workspace");}
+                    workspace := WorkspaceField {
+                        y:workspace-title.y + 29px;
+                        changed focused => {if self.focused {fields.reveal-focus();}}
+                    }
+                    if Desk.original!="":Rectangle {
+                        y:workspace.y + workspace.height + 5px;height:82px;
+                        Action {x:0px;y:0px;height:34px;width:parent.width / 2 - 3px;label:@tr("Share original folder");size:13px;
+                            normal:Desk.directory==Desk.original ? C.selected : C.subtle;
+                            clicked => {Desk.directory=Desk.original;Desk.change("config");}}
+                        Action {x:parent.width / 2 + 3px;y:0px;height:34px;width:parent.width / 2 - 3px;label:@tr("New separate folder");size:13px;
+                            normal:Desk.directory=="" ? C.selected : C.subtle;
+                            clicked => {Desk.directory="";Desk.change("config");}}
+                        Label {y:36px;height:44px;wrap:word-wrap;font-size:13px;color:C.secondary;
+                            text:Desk.directory==Desk.original ? @tr("Both agents can change the same files.") :
+                                Desk.directory=="" ? @tr("Creates an empty folder when saved. No files are copied.") : @tr("The new agent will use the selected folder.");}
+                    }
+                }
+            }
+            if Desk.new-session:Label {x:30px;y:parent.height - 76px;width:parent.width - 268px;height:70px;font-size:13px;color:C.secondary;wrap:word-wrap;
+                text:@tr("Next turn starts a new engine session. History stays available but won’t be resent in full.");}
+            if Desk.form-error!="":Label {width:parent.width - 60px;y:parent.height - 132px;height:51px;color:C.bad;font-size:13px;wrap:word-wrap;text:Desk.form-error;}
+            Rectangle {width:parent.width - 60px;y:parent.height - 80px;height:1px;background:C.line;}
+            Action {x:parent.width - 223px;y:parent.height - 61px;width:86px;height:41px;label:@tr("Cancel");clicked => {Desk.action("cancel",0);}}
+            Action {x:parent.width - 125px;y:parent.height - 61px;width:95px;height:41px;primary:true;label:Desk.editing ? @tr("Save") : @tr("Create");
+                clicked => {Desk.action("save",0);}}
+        }
+    }
+}

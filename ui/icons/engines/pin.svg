@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>Pi^n</title>
+  <style>
+    /* Transparent canvas: keep Pi's three Bauhaus blocks fixed while adapting
+       the superscript exponent `n` for light and dark browser tab strips. */
+    .exp { fill: #262B34; }
+    @media (prefers-color-scheme: light) { .exp { fill: #262B34; } }
+    @media (prefers-color-scheme: dark) { .exp { fill: #E6EBF2; } }
+  </style>
+  <path fill="#F09082" d="M42 80H306V256H218V168H42Z"/>
+  <path fill="#4D9ABF" d="M42 168H130V256H218V344H130V432H42Z"/>
+  <path fill="#F1BE58" d="M306 256H394V432H306Z"/>
+  <path class="exp" d="M350 80H430V120H390V200H350Z"/>
+  <path class="exp" d="M430 120H470V200H430Z"/>
+</svg>

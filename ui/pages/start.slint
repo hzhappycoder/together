@@ -1,0 +1,126 @@
+import { ModelPicker } from "../components/model-picker.slint";
+import { ScrollView, ComboBox } from "std-widgets.slint";
+import { Desk,C } from "../state.slint";
+import { Label,Action,Robots,Hit,Caption } from "../components/controls.slint";
+import { EngineIcon } from "../components/engine-icon.slint";
+import { LanguagePicker } from "../components/setup.slint";
+
+export component Start inherits Rectangle {
+    background:C.subtle;
+    private property <bool> compact:self.height<730px;
+    private property <bool> help;
+    private property <bool> empty:!Desk.scanning && Desk.engines.length==0;
+    private property <length> step:compact ? 46px : 52px;
+    private property <length> list-top:(compact ? 151px : 222px) + (empty ? 0px : 36px);
+    private property <bool> selected:!Desk.scanning && Desk.engine-index>=0 && Desk.engine-index<Desk.engines.length;
+    private property <length> options-height:empty ? 0px : compact ? 82px : 92px;
+    Rectangle {
+        width:420px;
+        height:min(parent.height - 32px, root.list-top + frame.preferred-height + root.options-height + foot.height);
+        Robots {y:0px;width:root.compact ? 90px : 138px;height:root.compact ? 60px : 92px;}
+        Label {y:root.compact ? 67px : 105px;height:root.compact ? 44px : 58px;text:@tr("Welcome to Together");font-size:root.compact ? 26px : 32px;font-weight:650;horizontal-alignment:center;}
+        Label {y:root.compact ? 111px : 161px;height:24px;text:@tr("Your assistant brings AI agents together to help.");font-size:16px;color:C.secondary;horizontal-alignment:center;}
+        if !root.empty: Label {y:root.list-top - 36px;height:32px;text:@tr("Choose your assistant");font-size:15px;font-weight:600;}
+        if !root.empty: Action {
+            x:parent.width - 30px;y:root.list-top - 36px;width:34px;height:32px;
+            icon:@image-url("../icons/refresh.svg");icon-size:17px;ink:C.secondary;
+            hint:@tr("Rescan");accessible-description:Desk.scan-time;enabled:!Desk.scanning && !Desk.starting;
+            clicked => {Desk.action("scan",0);}
+        }
+        frame := Rectangle {
+            y:root.list-top;height:parent.height - self.y - foot.height - root.options-height;
+            preferred-height:root.empty ? (root.help ? 305px : 96px) : clamp(Desk.engines.length,1,5)*root.step + 12px;
+            background:C.bg;border-radius:15px;border-width:1px;border-color:C.line;
+            if Desk.scanning: Label {
+                text:@tr("Looking for local agents…");color:C.secondary;horizontal-alignment:center;
+            }
+            if root.empty: Action {y:46px;height:35px;width:290px;size:14px;ink:C.link;
+                label:root.help ? @tr("Hide scan details") : @tr("Check what Together looks for");
+                clicked => {root.help=!root.help;}}
+            if root.empty && root.help: help-list := ScrollView {
+                x:14px;y:87px;width:parent.width - 28px;height:parent.height - 100px;
+                viewport-width:self.visible-width;viewport-height:tips.preferred-height;
+                tips := Text {y:0px;width:help-list.visible-width - 12px;font-size:13px;wrap:word-wrap;color:C.secondary;
+                    text:@tr("Try the command in a terminal. Together checks PATH and common install folders. If the command works only through a shell alias, add its executable folder to PATH and restart Together.\n\nSupported commands on this platform\n{}",Desk.scan-programs);}
+            }
+            if root.empty: Label {
+                y:8px;height:36px;
+                text:@tr("No supported agents found on this computer.");
+                color:C.secondary;horizontal-alignment:center;
+            }
+            if !Desk.scanning && !root.empty: list := ScrollView {
+                function show-selection() {
+                    if Desk.engine-index>=0 {
+                        self.viewport-y = -clamp(-self.viewport-y, max(0px, (Desk.engine-index+1)*root.step - self.visible-height), Desk.engine-index*root.step);
+                    }
+                }
+                init => { self.show-selection(); }
+                changed visible-height => { self.show-selection(); }
+                width:parent.width - 12px;height:parent.height - 12px;
+                viewport-width:self.visible-width;
+                viewport-height:max(self.visible-height,Desk.engines.length * root.step);
+                for engine[i] in Desk.engines: row := Hit {
+                    private property <bool> selected:Desk.engine-index==i;
+                    width:list.visible-width;height:root.step - 2px;y:i*root.step + 1px;
+                    normal:selected ? C.selected : transparent;
+                    hover:selected ? C.selected : C.hover;
+                    hint:engine;
+                    enabled:!Desk.starting;
+                    accessible-role:radio-button;accessible-checked:selected;
+                    clicked => {
+                        if !row.selected {
+                            Desk.engine-index=i;
+                            Desk.change("engine");
+                        }
+                    }
+                    EngineIcon {x:14px;size:24px;brand:Desk.engine-brands[i];}
+                    Label {x:53px;width:parent.width - 70px;text:engine;font-size:16px;font-weight:row.selected ? 600 : 400;}
+                }
+            }
+        }
+        if root.selected: options := Rectangle {
+            y:frame.y + frame.height + root.options-height - 71px;height:71px;
+            private property <bool> has-effort:Desk.levels.length>1;
+            private property <length> effort-width:188px;
+            Caption {x:0px;y:0px;width:60px;text:@tr("Model");}
+            if Desk.loading: Label {
+                x:62px;y:0px;width:160px;height:25px;color:C.muted;font-size:13px;text:@tr("Loading…");
+            }
+            if Desk.models-unavailable && !Desk.starting: Action {
+                x:62px;y:0px;width:154px;height:25px;size:13px;ink:C.link;leading:true;
+                label:@tr("Retry loading models");clicked => {Desk.change("refresh");}
+            }
+            ModelPicker {x:0px;y:30px;welcome:true;width:parent.width - (options.has-effort ? options.effort-width + 14px : 0px);}
+            if options.has-effort: Rectangle {
+                x:parent.width - self.width;width:options.effort-width;
+                Caption {y:0px;text:@tr("Reasoning effort");}
+                ComboBox {
+                    y:30px;width:parent.width;height:41px;enabled:!Desk.starting;
+                    accessible-label:@tr("Reasoning effort");
+                    model:Desk.levels;current-index <=> Desk.level;
+                    selected(value) => {Desk.change("effort");}
+                }
+            }
+        }
+        foot := Rectangle {
+            y:frame.y + frame.height + (root.selected ? root.options-height : 0px);
+            height:(Desk.issue=="" ? 0px : 60px) + (root.compact ? 62px : 73px);
+            if Desk.issue!="": Label {
+                y:6px;height:60px;font-size:13px;wrap:word-wrap;color:C.bad;text:Desk.issue;
+            }
+            Action {
+                y:parent.height - self.height;width:parent.width;height:root.compact ? 44px : 49px;
+                border-radius:13px;primary:true;weight:600;size:16px;
+                opacity:1;normal:self.enabled ? C.ink : C.selected;ink:self.enabled ? C.bg : C.secondary;
+                label:root.empty ? @tr("Rescan") : Desk.starting ? @tr("Starting…") : @tr("Get started");
+                accessible-description:root.empty ? Desk.scan-time : "";
+                enabled:root.empty || (root.selected && !Desk.starting);
+                clicked => {
+                    if root.empty {Desk.action("scan",0);}
+                    else {Desk.action("start",Desk.engine-index);}
+                }
+            }
+        }
+    }
+    LanguagePicker {welcome:true;x:parent.width - self.width - 18px;y:14px;width:160px;}
+}

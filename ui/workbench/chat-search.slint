@@ -1,0 +1,160 @@
+import { ListView } from "std-widgets.slint";
+import { Desk, C, SearchResult } from "../state.slint";
+import { Action, Field, Hit, Icon, Label } from "../components/controls.slint";
+import { ChatMenu } from "chat-menu.slint";
+
+export component ChatSearch inherits Rectangle {
+    background:#10182655;
+    private property <int> selected;
+    private property <length> step:66px;
+    private property <int> rows;
+    private property <length> menu-height:129px;
+    private property <length> menu-x;
+    private property <length> menu-y;
+    private property <SearchResult> target;
+    callback dismiss;
+    function update() {
+        Desk.change("query");
+        root.selected=0;
+        list.viewport-y=0px;
+    }
+    function select-row(index:int) {
+        if Desk.search-pending {Desk.change("search-now");}
+        if index>=Desk.search-results.length - 4 {Desk.change("more-results");}
+        root.selected=clamp(index,0,max(0,Desk.search-results.length - 1));
+        list.viewport-y=clamp(list.viewport-y,-root.selected * root.step,list.visible-height - (root.selected + 1) * root.step);
+    }
+    function show-menu(index:int, mx:length, my:length) {
+        if Desk.team-search {return;}
+        root.target=Desk.search-results[index];
+        root.menu-x=min(mx,root.width - 172px);
+        root.menu-y=my + root.menu-height > root.height - 4px ? my - root.menu-height : my;
+        root.selected=index;
+        find.focus();
+        menu.show();
+    }
+    menu := PopupWindow {
+        x:root.menu-x;y:root.menu-y;width:168px;height:root.menu-height;
+        close-policy:close-on-click-outside;
+        ChatMenu {
+            x:0px;y:0px;width:168px;height:root.menu-height;pinned:root.target.pinned;
+            chosen(action) => {
+                menu.close();
+                Desk.action(action,root.target.chat);
+            }
+        }
+    }
+    TouchArea {clicked => {root.dismiss();}}
+    FocusScope {
+        focus-on-tab-navigation:false;
+        focus-on-click:false;
+        capture-key-pressed(e) => {
+            if find.composing {return reject;}
+            if e.text==Key.Escape {root.dismiss();return accept;}
+            if e.text==Key.Tab || e.text==Key.Backtab {
+                if e.modifiers.shift || e.text==Key.Backtab {
+                    if find.focused {close.focus();}
+                    else if close.focused && clear.visible {clear.focus();}
+                    else {find.focus();}
+                } else {
+                    if close.focused {find.focus();}
+                    else if find.focused && clear.visible {clear.focus();}
+                    else {close.focus();}
+                }
+                return accept;
+            }
+            if e.text==Key.DownArrow || e.text==Key.UpArrow {
+                find.focus();
+                root.select-row(root.selected + (e.text==Key.DownArrow ? 1 : -1));
+                return accept;
+            }
+            if (e.text==Key.Menu || (e.text==Key.F10 && e.modifiers.shift)) && Desk.search-results.length>0 {
+                root.select-row(root.selected);
+                root.show-menu(root.selected,list.absolute-position.x + 40px,
+                    list.absolute-position.y + list.viewport-y + (root.selected + 1) * root.step - 5px);
+                return accept;
+            }
+            reject
+        }
+        Rectangle {
+            width:min(640px,parent.width - 64px);
+            height:148px + min(root.rows,floor((parent.height - 212px) / root.step)) * root.step;
+            background:C.bg;border-radius:18px;border-width:1px;border-color:C.line;
+            drop-shadow-color:#10182636;drop-shadow-blur:30px;drop-shadow-offset-y:9px;
+            init => {
+                // Size once so the input stays still as results change.
+                root.rows=Desk.search-results.length==0 ? 1 : clamp(Desk.search-results.length,3,6);
+                if Desk.search-selection>0 {root.select-row(Desk.search-selection);}
+                find.focus();
+            }
+            TouchArea {clicked => {find.focus();}}
+            Icon {x:22px;y:21px;size:22px;source:@image-url("../icons/search.svg");}
+            find := Field {
+                x:56px;y:10px;width:parent.width - 168px;height:44px;plain:true;size:17px;
+                text <=> Desk.query;placeholder:Desk.team-search ? @tr("Find team messages and activity in this chat…") : @tr("Search titles and main chat messages…");
+                edited => {root.update();}
+                accepted => {
+                    if !self.composing && Desk.search-pending {Desk.change("search-now");}
+                    if !self.composing && Desk.search-results.length>0 {Desk.action("open-result",root.selected);}
+                }
+            }
+            Rectangle {y:64px;height:1px;background:C.line;}
+            clear := Action {
+                visible:Desk.query!="";x:parent.width - 107px;y:16px;width:32px;height:32px;
+                icon:@image-url("../icons/close.svg");icon-size:17px;ink:C.secondary;hint:@tr("Clear search");
+                clicked => {Desk.query="";root.update();find.focus();}
+            }
+            close := Action {
+                x:parent.width - 64px;y:18px;width:44px;height:28px;border-radius:7px;
+                normal:C.subtle;border-width:1px;border-color:self.focused ? C.link : C.line;ink:C.secondary;
+                label:@tr("Esc");size:13px;hint:@tr("Close search");clicked => {root.dismiss();}
+            }
+            Label {
+                x:24px;y:70px;width:parent.width - 48px;height:32px;font-size:13px;font-weight:600;color:C.muted;
+                text:Desk.team-search ? @tr("Team messages and activity · {}",Desk.topic) : Desk.has-query ? @tr("Search results") : @tr("Recent chats");
+            }
+            list := ListView {
+                x:10px;y:105px;width:parent.width - 20px;height:parent.height - 148px;
+                changed viewport-y => {
+                    if self.viewport-y<0px && self.visible-height - self.viewport-y >= (Desk.search-results.length - 6) * root.step {
+                        Desk.change("more-results");
+                    }
+                }
+                accessible-item-count:Desk.search-results.length;
+                accessible-delegate-focus:root.selected;
+                for item[i] in Desk.search-results: Rectangle {
+                    width:list.visible-width;height:root.step;
+                    Hit {
+                        height:parent.height - 2px;
+                        hint:item.title + " · " + item.snippet;
+                        accessible-description:Desk.team-search ? "" : @tr("Right-click or press Shift+F10 for chat actions.");
+                        accessible-action-expand => {root.show-menu(i,self.absolute-position.x + 40px,self.absolute-position.y + self.height);}
+                        normal:i==root.selected ? C.selected : transparent;
+                        hover:i==root.selected ? C.selected : C.hover;
+                        clicked => {Desk.action("open-result",i);}
+                        has-menu:!Desk.team-search;
+                        context-requested(mx,my) => {root.show-menu(i,self.absolute-position.x + mx,self.absolute-position.y + my);}
+                        Icon {
+                            x:14px;y:13px;size:18px;
+                            source:!Desk.team-search && item.pinned ? @image-url("../icons/pin.svg") : @image-url("../icons/chat.svg");
+                        }
+                        Label {x:44px;y:8px;height:25px;width:parent.width - 154px;font-weight:600;text:item.title;}
+                        Label {
+                            x:parent.width - 108px;y:8px;width:94px;height:25px;
+                            font-size:13px;color:C.muted;horizontal-alignment:right;text:item.time;
+                        }
+                        Label {x:44px;y:33px;height:23px;width:parent.width - 58px;font-size:14px;color:C.secondary;text:item.snippet;}
+                    }
+                }
+            }
+            if Desk.search-results.length==0:Label {
+                y:list.y;height:list.height;color:C.muted;horizontal-alignment:center;
+                text:Desk.search-pending ? @tr("Searching…") : Desk.team-search ? @tr("No matching records") : Desk.has-query ? @tr("No matching chats") : @tr("No chats yet");
+            }
+            if Desk.search-results.length>0:Label {
+                x:24px;y:parent.height - 42px;width:parent.width - 48px;height:40px;
+                text:@tr("↑ ↓ to select   ·   Enter to open");font-size:13px;color:C.muted;horizontal-alignment:right;
+            }
+        }
+    }
+}

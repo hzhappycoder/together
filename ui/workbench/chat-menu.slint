@@ -1,0 +1,62 @@
+import { C } from "../state.slint";
+import { Action } from "../components/controls.slint";
+
+component MenuAction inherits Action {
+    in property <bool> destructive;
+    width:100%;height:36px;border-radius:7px;
+    leading:true;size:14px;icon-size:18px;outlined:false;
+    ink:destructive ? C.bad : C.ink;
+    normal:self.focused ? (destructive ? C.bad.transparentize(0.91) : C.hover) : transparent;
+    hover:self.normal;
+    changed over => {if self.over {self.focus();}}
+}
+
+export component ChatMenu inherits Rectangle {
+    in property <bool> pinned;
+    callback chosen(string);
+    background:C.dark ? C.subtle : C.bg;
+    border-radius:12px;border-width:1px;border-color:C.line;
+    drop-shadow-color:C.dark ? #0005 : #15273c20;
+    drop-shadow-blur:16px;drop-shadow-offset-y:4px;
+    FocusScope {
+        width:parent.width - 12px;
+        private property <bool> over-item:pin.over || rename.over || remove.over;
+        changed over-item => {
+            // A popup that just closed must not take focus back from the next dialog.
+            if !self.over-item && (pin.focused || rename.focused || remove.focused) {self.focus();}
+        }
+        init => {self.focus();}
+        capture-key-pressed(e) => {
+            if e.text==Key.UpArrow || e.text==Key.Backtab || (e.text==Key.Tab && e.modifiers.shift) {
+                if remove.focused {rename.focus();}
+                else if rename.focused {pin.focus();}
+                else {remove.focus();}
+                return accept;
+            }
+            if e.text==Key.DownArrow || e.text==Key.Tab {
+                if pin.focused {rename.focus();}
+                else if rename.focused {remove.focus();}
+                else {pin.focus();}
+                return accept;
+            }
+            reject
+        }
+        pin := MenuAction {
+            y:6px;
+            icon:root.pinned ? @image-url("../icons/unpin.svg") : @image-url("../icons/pin.svg");
+            label:root.pinned ? @tr("Unpin chat") : @tr("Pin chat");
+            clicked => {root.chosen(root.pinned ? "unpin-chat" : "pin-chat");}
+        }
+        rename := MenuAction {
+            y:pin.y + pin.height;
+            icon:@image-url("../icons/rename.svg");label:@tr("Rename chat");
+            clicked => {root.chosen("rename-chat");}
+        }
+        Rectangle {y:rename.y + rename.height + 4px;width:parent.width - 16px;height:1px;background:C.line;}
+        remove := MenuAction {
+            y:rename.y + rename.height + 9px;destructive:true;
+            icon:@image-url("../icons/trash.svg");label:@tr("Delete chat");
+            clicked => {root.chosen("delete-chat");}
+        }
+    }
+}

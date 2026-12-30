@@ -1,0 +1,55 @@
+import { Desk, C } from "../state.slint";
+import { Action, Field, Label } from "controls.slint";
+
+export component WorkspaceField inherits Rectangle {
+    out property <bool> focused:path.focused;
+    private property <bool> show-path;
+    height:41px;
+    background:C.subtle;
+    border-width:1px;
+    border-color:path.focused ? C.link : C.line;
+    border-radius:9px;
+    Action {
+        x:2px;width:38px;height:37px;ink:C.secondary;
+        icon:@image-url("../icons/folder.svg");hint:@tr("Choose folder");
+        clicked => {Desk.action("folder",0);}
+    }
+    area := TouchArea {
+        x:42px;width:parent.width - self.x - (Desk.directory=="" ? 12px : 40px);
+        mouse-cursor:text;
+        changed has-hover => {if !self.has-hover {root.show-path=false;}}
+        pointer-event(e) => {
+            if e.kind==PointerEventKind.down && e.button==PointerEventButton.right {
+                root.show-path=true;
+            }
+        }
+        path := Field {
+            plain:true;size:14px;
+            text <=> Desk.directory;
+            placeholder:@tr("Leave blank to create a separate folder");
+            edited => {Desk.change("config");}
+        }
+        if path.overflowing && !path.focused: Rectangle {
+            height:parent.height - 4px;background:C.subtle;
+            preview := Label {
+                text:Desk.workspace-label(Desk.directory,true);font-size:14px;
+                visible:self.preferred-width <= path.width;
+            }
+            if !preview.visible: Label {text:Desk.workspace-label(Desk.directory,false);font-size:14px;}
+        }
+    }
+    Timer {
+        running:path.overflowing && area.has-hover && !root.show-path;
+        interval:450ms;triggered => {root.show-path=true;}
+    }
+    if path.overflowing && root.show-path: Rectangle {
+        height:full.preferred-height + 16px;
+        y:-self.height - 6px;background:C.ink;border-radius:7px;
+        full := Text {width:parent.width - 20px;text:Desk.directory;font-size:13px;color:C.bg;wrap:word-wrap;}
+    }
+    if Desk.directory!="": Action {
+        x:parent.width - 39px;width:37px;height:37px;icon-size:17px;ink:C.secondary;
+        icon:@image-url("../icons/close.svg");hint:@tr("Clear path");
+        clicked => {Desk.directory="";Desk.change("config");}
+    }
+}

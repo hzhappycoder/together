@@ -1,0 +1,50 @@
+import { ScrollView } from "std-widgets.slint";
+import { Desk, C } from "../state.slint";
+import { Action, Label } from "../components/controls.slint";
+
+// Only shown after the user opens the current task's pending request.
+export component Approval inherits Rectangle {
+    background:#10182655;
+    TouchArea {}
+    FocusScope {
+        focus-on-tab-navigation:false;
+        capture-key-pressed(e) => {
+            if e.text==Key.Escape { Desk.action("later",0); return accept; }
+            reject
+        }
+        Rectangle {
+            width:min(parent.width - 64px,680px);height:min(parent.height - 54px,610px);
+            background:C.bg;border-radius:18px;
+            drop-shadow-blur:26px;drop-shadow-offset-y:8px;drop-shadow-color:#10182636;
+            init => {later.focus();}
+            Label {x:28px;y:17px;width:parent.width - 86px;height:36px;font-size:20px;font-weight:600;
+                text:@tr("Permission request");}
+            Action {x:parent.width - 58px;y:18px;width:35px;height:35px;
+                icon:@image-url("../icons/close.svg");hint:@tr("Later");clicked => {Desk.action("later",0);}}
+            Label {x:28px;y:60px;width:parent.width - 56px;height:28px;font-weight:600;text:Desk.approval-title;}
+            Label {x:28px;y:90px;width:parent.width - 56px;height:44px;wrap:word-wrap;
+                text:@tr("Check the action and folder. Approval may allow file changes or access to external services.");font-size:14px;color:C.secondary;}
+            Rectangle {
+                y:144px;height:parent.height - 230px;width:parent.width - 56px;
+                background:C.nav;border-radius:9px;
+                view := ScrollView {
+                    width:parent.width - 12px;height:parent.height - 12px;
+                    viewport-width:self.visible-width;
+                    viewport-height:max(self.visible-height,details.preferred-height + 18px);
+                    details := Text {
+                        width:view.visible-width - 19px;x:10px;y:9px;color:C.ink;
+                        font-family:Desk.code-font;font-size:14px;wrap:word-wrap;text:Desk.approval-detail;
+                    }
+                }
+            }
+            Action {x:20px;y:parent.height - 63px;width:150px;height:40px;ink:C.bad;label:@tr("Stop task");
+                icon:@image-url("../icons/stop.svg");clicked => {Desk.action("stop",0);}}
+            later := Action {x:parent.width - 351px;y:parent.height - 63px;width:100px;height:40px;
+                label:@tr("Later");clicked => {Desk.action("later",0);}}
+            Action {x:parent.width - 241px;y:parent.height - 63px;width:81px;height:40px;
+                label:@tr("Deny");normal:C.hover;clicked => {Desk.action("decline",Desk.review);}}
+            Action {x:parent.width - 149px;y:parent.height - 63px;width:121px;height:40px;
+                label:@tr("Allow once");primary:true;clicked => {Desk.action("allow",Desk.review);}}
+        }
+    }
+}

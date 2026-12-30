@@ -1,0 +1,69 @@
+import { EngineIcon } from "../components/engine-icon.slint";
+import { ScrollView } from "std-widgets.slint";
+import { Desk,C,CardData } from "../state.slint";
+import { Label,Hit,Action,Avatar,Field } from "../components/controls.slint";
+
+component Card inherits Rectangle {
+    in property <CardData> data;
+    border-radius:16px;border-width:1px;border-color:card.over ? C.muted : C.line;
+    height:212px;
+    private property <int> requested:Desk.focus-card;
+    changed requested => {if root.requested==root.data.person.id {card.focus();}}
+    card := Hit {
+        hint:@tr("Edit {}",root.data.person.name);hover:C.subtle;border-radius:16px;
+        x:1px;y:1px;width:parent.width - 2px;height:parent.height - 2px;
+        clicked => {Desk.action("edit",root.data.person.id);}
+        Avatar {x:21px;y:21px;size:41px;person:root.data.person;}
+        Label {x:74px;y:22px;width:parent.width - (root.data.person.id==1 ? 195px : 126px);height:40px;
+            font-size:17px;font-weight:600;text:root.data.disabled ? @tr("Disabled · {}",root.data.person.name) : root.data.person.name;}
+        if root.data.person.id==1:Rectangle {
+            x:min(81px + name.preferred-width,parent.width - 114px);y:29px;width:56px;height:25px;border-radius:7px;background:#e6effc;
+            name := Text {visible:false;font-size:17px;font-weight:600;text:root.data.disabled ? @tr("Disabled · {}",root.data.person.name) : root.data.person.name;}
+            Label {text:@tr("Global");horizontal-alignment:center;font-size:13px;color:#335d91;}
+        }
+        Label {x:22px;y:82px;width:parent.width - 44px;height:72px;wrap:word-wrap;vertical-alignment:top;
+            text:root.data.intro=="" ? @tr("No introduction yet") : root.data.intro;color:C.secondary;}
+        EngineIcon {x:22px;y:171px;size:16px;brand:root.data.brand;}
+        Label {x:46px;y:161px;height:36px;width:parent.width - 68px;text:root.data.engine;color:C.muted;font-size:13px;}
+    }
+    Action {x:parent.width - 50px;y:17px;width:34px;height:32px;icon:@image-url("../icons/more.svg");hint:@tr("More actions");tooltip:false;
+        clicked => {Desk.menu-id=Desk.menu-id==root.data.person.id ? 0 : root.data.person.id;}}
+    if Desk.menu-id==data.person.id:Rectangle {
+        x:parent.width - 194px;y:52px;width:178px;height:root.data.person.id==1 ? 50px : 92px;border-radius:10px;
+        background:C.bg;border-color:C.line;border-width:1px;drop-shadow-color:#15273c1c;drop-shadow-blur:15px;drop-shadow-offset-y:3px;
+        Action {y:5px;width:parent.width - 8px;height:40px;label:@tr("Duplicate agent");icon:@image-url("../icons/copy.svg");size:14px;
+            clicked => {Desk.action("duplicate",root.data.person.id);}}
+        if root.data.person.id!=1:Action {y:46px;width:parent.width - 8px;height:40px;
+            label:root.data.disabled ? @tr("Enable agent") : @tr("Disable agent");size:14px;
+            clicked => {Desk.action(root.data.disabled ? "enable" : "disable",root.data.person.id);}}
+    }
+}
+export component Agents inherits Rectangle {
+    private property <length> pad:self.width>840px ? 50px : 24px;
+    private property <int> cols:max(1,floor((self.width - pad*2 + 18px)/332px));
+    private property <length> cw:(self.width - pad*2 + 18px)/cols - 18px;
+    private property <bool> compact:self.width<740px;
+    private property <int> reveal:Desk.show-last;
+    changed reveal => {grid.viewport-y=min(0px,grid.visible-height - grid.viewport-height);}
+    Label {x:root.pad;y:38px;height:59px;width:156px;text:@tr("My agents");font-size:26px;font-weight:650;}
+    Label {x:root.pad + 153px;y:42px;height:55px;width:60px;color:C.muted;font-size:18px;text:Desk.total;}
+    Field {x:root.compact ? root.pad : parent.width - root.pad - 379px;y:root.compact ? 104px : 48px;
+        width:root.compact ? parent.width - 2*root.pad : 211px;height:41px;placeholder:@tr("Search agents");text <=> Desk.filter;edited => {Desk.change("filter");}}
+    if Desk.filter!="":Action {x:parent.width - root.pad - (root.compact ? 38px : 206px);y:root.compact ? 107px : 51px;width:34px;height:34px;
+        icon:@image-url("../icons/close.svg");hint:@tr("Clear search");clicked => {Desk.filter="";Desk.change("filter");}}
+    private property <int> request:Desk.focus-card;
+    changed request => {if request==0 {create.focus();}}
+    create := Action {x:parent.width - root.pad - 150px;y:48px;width:150px;height:41px;primary:true;label:@tr("Create agent");icon:@image-url("../icons/add.svg");
+        clicked => {Desk.action("edit",0);}}
+    grid := ScrollView {
+        y:root.compact ? 164px : 119px;height:parent.height - self.y;viewport-width:self.visible-width;
+        viewport-height:max(self.visible-height,ceil(Desk.cards.length/root.cols)*230px + 30px);
+        TouchArea {clicked => {Desk.menu-id=0;}}
+        for item[i] in Desk.cards: Card {
+            data:item;width:root.cw;
+            x:root.pad + mod(i,root.cols)*(root.cw + 18px);
+            y:9px + floor(i/root.cols)*230px;
+        }
+    }
+    if Desk.cards.length==0:Label {text:@tr("No matching agents. Try clearing the search.");horizontal-alignment:center;color:C.muted;}
+}

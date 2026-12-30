@@ -1,0 +1,151 @@
+import { ScrollView } from "std-widgets.slint";
+import { Desk, C } from "../state.slint";
+import { Action, Hit, Icon, Label } from "../components/controls.slint";
+import { LanguagePicker } from "../components/setup.slint";
+import { ThemeChoice } from "theme-choice.slint";
+
+component Heading inherits Label {
+    height:26px;font-size:17px;font-weight:600;
+}
+
+component Group inherits Rectangle {
+    border-width:1px;border-color:C.line;border-radius:14px;
+}
+
+component Setting inherits Rectangle {
+    in property <string> label;
+    in property <image> icon;
+    in property <string> detail;
+    in property <length> reserved;
+    in property <bool> divider;
+    out property <length> pad:self.width < 500px ? 14px : 20px;
+    height:max(64px, title.height + note.height + 34px);
+    if divider:Rectangle {y:0px;width:parent.width - root.pad * 2;height:1px;background:C.line;}
+    Icon {x:root.pad;y:title.y + 2px;size:20px;source:root.icon;}
+    title := Label {
+        x:root.pad + 32px;y:(parent.height - self.height - note.height) / 2;
+        width:parent.width - self.x - root.pad - root.reserved;
+        height:24px;text:root.label;
+    }
+    note := Text {
+        x:title.x;y:title.y + title.height;width:title.width;
+        height:root.detail=="" ? 0px : self.preferred-height + 5px;
+        text:root.detail;vertical-alignment:bottom;wrap:word-wrap;color:C.secondary;font-size:14px;
+    }
+    @children
+}
+
+component SecondaryButton inherits Action {
+    height:34px;width:self.preferred-width;size:14px;icon-size:16px;
+    normal:C.bg;hover:C.hover;border-radius:8px;
+    border-width:1px;border-color:self.focused ? C.link : C.line;
+}
+
+component MotionSwitch inherits Hit {
+    width:42px;height:32px;border-radius:12px;hover:transparent;
+    accessible-role:switch;accessible-checkable:true;accessible-checked:Desk.reduced;
+    clicked => {Desk.reduced=!Desk.reduced;}
+    Rectangle {
+        width:38px;height:22px;border-radius:11px;
+        background:Desk.reduced ? C.link : C.muted.transparentize(root.over ? 0.24 : 0.48);
+        Rectangle {
+            x:Desk.reduced ? 18px : 2px;width:18px;height:18px;border-radius:9px;
+            background:Desk.reduced ? C.bg : #fff;
+            drop-shadow-color:#0002;drop-shadow-blur:2px;drop-shadow-offset-y:1px;
+        }
+    }
+}
+
+export component Settings inherits Rectangle {
+    scroll := ScrollView {
+        // Leave the shared Back to chat action above the scrolling content.
+        y:44px;height:parent.height - self.y;
+        viewport-width:self.visible-width;
+        viewport-height:max(self.visible-height,body.y + body.height + 24px);
+        changed viewport-height => {self.viewport-y=clamp(self.viewport-y,self.visible-height - self.viewport-height,0px);}
+        function reveal(top:length, bottom:length) {
+            self.viewport-y=clamp(self.viewport-y,-top,self.visible-height - bottom);
+        }
+        body := Rectangle {
+            y:6px;width:min(720px,parent.width - (parent.width < 560px ? 32px : 64px));
+            height:privacy.y + privacy.height;
+            private property <bool> compact:self.width < 540px;
+            private property <length> gap:compact ? 18px : 26px;
+            Label {y:0px;height:40px;text:@tr("Settings");font-size:28px;font-weight:650;}
+            appearance := Heading {y:40px + body.gap;text:@tr("Appearance");}
+            themes := Rectangle {
+                y:appearance.y + appearance.height + 12px;height:clamp(self.width * 0.15,70px,106px) + 34px;
+                private property <length> gap:body.compact ? 10px : 16px;
+                for name[i] in [@tr("System default"),@tr("Light"),@tr("Dark")]:ThemeChoice {
+                    width:(themes.width - themes.gap * 2) / 3;x:i * (self.width + themes.gap);
+                    index:i;hint:name;
+                    changed focused => {if self.focused {scroll.reveal(0px,body.y + themes.y + themes.height);}}
+                }
+            }
+            general := Heading {y:themes.y + themes.height + body.gap;text:@tr("General");}
+            preferences := Group {
+                y:general.y + general.height + 12px;height:layout.y + layout.height;
+                language := Setting {
+                    y:0px;icon:@image-url("../icons/globe.svg");label:Desk.language-label;
+                    reserved:picker.width + 12px;
+                    picker := LanguagePicker {
+                        x:parent.width - self.width - language.pad;
+                        changed focused => {if self.focused {scroll.reveal(body.y + general.y,body.y + preferences.y + language.height);}}
+                    }
+                }
+                motion := Setting {
+                    y:language.height;divider:true;icon:@image-url("../icons/motion.svg");label:@tr("Reduce motion");
+                    reserved:60px;
+                    MotionSwitch {
+                        x:parent.width - motion.pad - self.width + 2px;hint:motion.label;
+                        changed focused => {if self.focused {scroll.reveal(body.y + preferences.y,body.y + preferences.y + layout.y);}}
+                    }
+                }
+                layout := Setting {
+                    y:motion.y + motion.height;divider:true;icon:@image-url("../icons/columns.svg");label:@tr("Chat layout");
+                    reserved:reset.width + 12px;
+                    reset := SecondaryButton {
+                        x:parent.width - layout.pad - self.width;label:@tr("Reset column widths");
+                        clicked => {Desk.left=244px;Desk.right=412px;}
+                        changed focused => {if self.focused {scroll.reveal(body.y + preferences.y,body.y + preferences.y + preferences.height);}}
+                    }
+                }
+            }
+            local := Heading {y:preferences.y + preferences.height + body.gap;text:@tr("This device");}
+            device := Group {
+                y:local.y + local.height + 12px;height:folder.y + folder.height;
+                engines := Setting {
+                    y:0px;icon:@image-url("../icons/chip.svg");label:@tr("Local engines");
+                    reserved:scan.width + 16px;
+                    detail:Desk.scanning ? @tr("Looking for local agents…")
+                        : Desk.detected-count==0 ? @tr("No supported agents found on this computer.")
+                        : @tr("Local agents found: {}", Desk.detected-count);
+                    scan := SecondaryButton {
+                        x:parent.width - engines.pad - self.width;icon:@image-url("../icons/refresh.svg");
+                        label:Desk.scanning ? @tr("Scanning…") : @tr("Rescan");enabled:!Desk.scanning;
+                        accessible-description:Desk.scan-time;
+                        clicked => {Desk.action("scan",0);}
+                        changed focused => {if self.focused {scroll.reveal(body.y + local.y,body.y + device.y + engines.height);}}
+                    }
+                }
+                folder := Setting {
+                    y:engines.height;divider:true;icon:@image-url("../icons/folder.svg");
+                    label:Desk.data-updated ? @tr("Data folder updated") : @tr("Data folder");
+                    reserved:change.width + 16px;
+                    detail:Desk.data-dir;
+                    change := SecondaryButton {
+                        x:parent.width - folder.pad - self.width;
+                        label:@tr("Change…");enabled:!Desk.scanning && !Desk.moving-data;
+                        clicked => {Desk.action("change-data-dir",0);}
+                        changed focused => {if self.focused {scroll.reveal(body.y + device.y + folder.y,body.y + device.y + device.height);}}
+                    }
+                }
+            }
+            privacy := Text {
+                y:device.y + device.height + 16px;width:parent.width;height:self.preferred-height;
+                wrap:word-wrap;font-size:13px;color:C.muted;
+                text:@tr("Chats and activity logs are stored on this device. Engines may send input to the model provider and incur charges.");
+            }
+        }
+    }
+}
