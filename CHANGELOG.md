@@ -8,6 +8,7 @@
 - Fixed message previews in chats and activity records. Three-line messages stay visible, and longer previews show three complete lines even when Chinese and English use different fonts.
 - Updated workspace preview, message expansion and settings tests to check text dimensions and control positions across platforms and fonts.
 - Fixed instruction probe tests that mistook Windows short paths for a different working directory.
+- Removed a reverse DNS lookup that could delay startup of the local Rovo test server.
 - Switched automatic macOS 15 checks to Intel runners after repeated Apple silicon queue timeouts. Manual runs can still select Apple silicon.
 
 ### 修复
@@ -16,6 +17,7 @@
 - 修复了会话和工作记录中的消息预览。中英文使用不同字体时，三行消息不再被误折叠，长消息的前三行也能完整显示。
 - 工作目录预览、消息展开和设置页测试改为检查实际文字尺寸和控件位置，避免不同平台的字体差异导致误判。
 - 修复了指令能力探测测试将 Windows 短路径和完整路径误判为不同工作目录的问题。
+- 移除 Rovo 本地测试服务启动时的反向 DNS 查询，避免解析缓慢导致超时。
 - 为避免 Apple Silicon 机器排队超时，macOS 15 自动检查改用 Intel 机器。手动运行时仍可选择 Apple Silicon。
 
 ## 0.1.0 - 2026-12-30

@@ -593,7 +593,8 @@ def zulu():
 
 
 def rovo():
-    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from http.server import BaseHTTPRequestHandler
+    from socketserver import ThreadingTCPServer
 
     token = os.environ["ROVODEV_SERVE_SESSION_TOKEN"]
     assert len(token) == 36 and token not in str(args)
@@ -697,7 +698,10 @@ def rovo():
         def event(self, name, **data):
             self.wfile.write(f"event: {name}\ndata: {json.dumps(data)}\n\n".encode())
 
-    with ThreadingHTTPServer(("127.0.0.1", int(args[2])), Rovo) as server:
+    # HTTPServer looks up the host name before it starts listening. This
+    # numeric loopback endpoint must be ready even when DNS is unavailable.
+    with ThreadingTCPServer(("127.0.0.1", int(args[2])), Rovo) as server:
+        server.daemon_threads = True
         server.resumed = False
         server.serve_forever()
 
